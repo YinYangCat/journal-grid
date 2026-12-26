@@ -7,8 +7,9 @@ export type PageScope = "any" | "monthly" | "weekly";
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type BorderStyle = "none" | "thin" | "thick" | "dotted";
 export type TableLabelOrientation = "horizontal" | "vertical";
-export type TablePreset =
-  | "yearly_overview"
+export type TableFill =
+  | "months"
+  | "calendar_legend"
   | "mini_calendar"
   | "month_calendar"
   | "week_days";
@@ -132,6 +133,7 @@ export interface TextItemConfig {
   font_size?: number; // pt
   rotate?: number; // degrees
   bg_color?: string; // pill background hex
+  dot_color?: string; // leading circular color blob hex (e.g. calendar legend)
   link_to?: string; // "overview" | "month" | "weeks" | custom anchor
   opacity?: number; // [0, 1]
 }
@@ -161,11 +163,10 @@ export interface CellConfig {
   children?: CellChildConfig[];
 
   // Direct table shorthands (lets a page or cell act as a table without extra nesting)
-  preset?: TablePreset;
+  fill?: TableFill;
   rows?: TableRowsConfig;
   columns?: TableColumnsConfig;
   half?: "left" | "right" | "full";
-  show_legend?: boolean;
   row_label?: string;
   row_label_width?: string;
   header_height?: string;
@@ -231,10 +232,9 @@ export interface TableConfig {
   rotate?: number;
   text?: string;
 
-  // Optional calendar data generator
-  preset?: TablePreset;
+  // Optional calendar data filler (populates cells of this table)
+  fill?: TableFill;
   half?: "left" | "right" | "full";
-  show_legend?: boolean;
 
   // Explicit rows & columns
   rows?: TableRowsConfig;
@@ -356,8 +356,9 @@ export const DEFAULT_THEME: ThemeConfig = {
   weekend_tint: "#F7F5F0",
 };
 
-export const PRESET_SCOPE: Record<TablePreset, PageScope> = {
-  yearly_overview: "any",
+export const FILL_SCOPE: Record<TableFill, PageScope> = {
+  months: "any",
+  calendar_legend: "any",
   mini_calendar: "weekly",
   month_calendar: "monthly",
   week_days: "weekly",
@@ -394,8 +395,9 @@ const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
 const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick", "dotted"]);
 const VALID_TEXT_STYLES = new Set<TextStyle>(["normal", "bold", "italic", "bold_italic"]);
-const VALID_PRESETS = new Set<TablePreset>([
-  "yearly_overview",
+const VALID_FILLS = new Set<TableFill>([
+  "months",
+  "calendar_legend",
   "mini_calendar",
   "month_calendar",
   "week_days",
@@ -617,6 +619,7 @@ function validateTextItem(
   if (item.margin !== undefined) resolveMarginConfig(item.margin, `${fieldPath}.margin`);
   if (item.text_color !== undefined) resolveColor(item.text_color, theme, `${fieldPath}.text_color`);
   if (item.bg_color !== undefined) resolveColor(item.bg_color, theme, `${fieldPath}.bg_color`);
+  if (item.dot_color !== undefined) resolveColor(item.dot_color, theme, `${fieldPath}.dot_color`);
   if (item.text_style !== undefined && !VALID_TEXT_STYLES.has(item.text_style)) {
     throw new Error(`${fieldPath}.text_style ("${String(item.text_style)}") must be normal, bold, italic, or bold_italic.`);
   }
@@ -814,16 +817,16 @@ function validateTable(
     throw new Error(`${fieldPath}.font_size must be positive.`);
   }
   if (tbl.text !== undefined) validateTokens(tbl.text, scope, `${fieldPath}.text`);
-  if (tbl.preset !== undefined) {
-    if (!VALID_PRESETS.has(tbl.preset)) {
-      throw new Error(`${fieldPath}.preset ("${String(tbl.preset)}") must be one of: ${[...VALID_PRESETS].join(", ")}.`);
+  if (tbl.fill !== undefined) {
+    if (!VALID_FILLS.has(tbl.fill)) {
+      throw new Error(`${fieldPath}.fill ("${String(tbl.fill)}") must be one of: ${[...VALID_FILLS].join(", ")}.`);
     }
-    const reqScope = PRESET_SCOPE[tbl.preset];
+    const reqScope = FILL_SCOPE[tbl.fill];
     if (reqScope === "monthly" && scope === "any") {
-      throw new Error(`${fieldPath}.preset "${tbl.preset}" can only be used inside repeat: monthly or repeat: weekly.`);
+      throw new Error(`${fieldPath}.fill "${tbl.fill}" can only be used inside repeat: monthly or repeat: weekly.`);
     }
     if (reqScope === "weekly" && scope !== "weekly") {
-      throw new Error(`${fieldPath}.preset "${tbl.preset}" can only be used inside repeat: weekly.`);
+      throw new Error(`${fieldPath}.fill "${tbl.fill}" can only be used inside repeat: weekly.`);
     }
   }
   if (tbl.half !== undefined && tbl.half !== "left" && tbl.half !== "right" && tbl.half !== "full") {
@@ -872,14 +875,13 @@ function validateCell(
   if (cell.table !== undefined) {
     validateTable(cell.table, scope, theme, `${fieldPath}.table`, depth + 1);
   }
-  if (cell.preset !== undefined || cell.rows !== undefined || cell.columns !== undefined) {
+  if (cell.fill !== undefined || cell.rows !== undefined || cell.columns !== undefined) {
     validateTable(
       {
-        preset: cell.preset,
+        fill: cell.fill,
         rows: cell.rows,
         columns: cell.columns,
         half: cell.half,
-        show_legend: cell.show_legend,
         row_label: cell.row_label,
         row_label_width: cell.row_label_width,
         header_height: cell.header_height,
@@ -988,7 +990,12 @@ export function defaultPages(): PageEntryConfig[] {
           {
             height: "1fr",
             margin: { top: "3mm" },
-            table: { preset: "yearly_overview", columns: 3 },
+            table: { fill: "months", columns: 3 },
+          },
+          {
+            height: "5.5mm",
+            border: { top: "thin" },
+            table: { fill: "calendar_legend" },
           },
         ],
       },
@@ -1100,7 +1107,7 @@ export function defaultPages(): PageEntryConfig[] {
               {
                 height: "1fr",
                 margin: { top: "2mm" },
-                table: { preset: "week_days" },
+                table: { fill: "week_days" },
               },
             ],
           },
@@ -1122,7 +1129,7 @@ export function defaultPages(): PageEntryConfig[] {
                 children: [
                   {
                     table: {
-                      preset: "mini_calendar",
+                      fill: "mini_calendar",
                       width: "32mm",
                       height: "24mm",
                       x_align: 1,

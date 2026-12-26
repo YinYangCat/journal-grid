@@ -146,7 +146,13 @@
     } else {
       t
     }
-    if item.bg_color != none {
+    if item.at("dot_color", default: none) != none {
+      box({
+        box(baseline: 12%, circle(radius: 2.2pt, fill: rgb(item.dot_color)))
+        h(2.8pt)
+        maybe-rot
+      })
+    } else if item.bg_color != none {
       box(
         fill: rgb(item.bg_color),
         radius: 1.8pt,

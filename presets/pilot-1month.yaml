@@ -147,7 +147,7 @@ pages:
               margin:
                 top: 2mm
               table:
-                preset: week_days
+                fill: week_days
         right:
           rows:
             - height: 9mm
@@ -168,7 +168,7 @@ pages:
               border: thin
               children:
                 - table:
-                    preset: mini_calendar
+                    fill: mini_calendar
                     width: 32mm
                     height: 24mm
                     x_align: 1

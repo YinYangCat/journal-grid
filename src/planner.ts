@@ -47,6 +47,7 @@ export interface ResolvedTextItem {
   font_size: number;
   rotate: number;
   bg_color: string | null;
+  dot_color: string | null;
   badge_colors: string[];
   link_anchor: string | null;
   opacity: number;
@@ -432,6 +433,7 @@ function makeText(
     font_size: overrides.font_size ?? style.font_size,
     rotate: overrides.rotate ?? style.rotate,
     bg_color: overrides.bg_color ?? null,
+    dot_color: overrides.dot_color ?? null,
     badge_colors: overrides.badge_colors ?? [],
     link_anchor: overrides.link_anchor ?? null,
     opacity: overrides.opacity ?? 1,
@@ -484,9 +486,10 @@ function buildMiniCalendarTable(
       makePlannedDay(new Date(Date.UTC(year, month - 1, d)), config, ctx.rangeStartIso, ctx.rangeEndIso, eventMap),
     );
   }
-  while (dayCells.length % 7 !== 0) dayCells.push(null);
+  // Always pad to 6 full weeks (42 cells) so every month has identical row spacing!
+  while (dayCells.length < 42) dayCells.push(null);
 
-  const weekCount = dayCells.length / 7;
+  const weekCount = 6;
   const base = defaultStyle(config);
   const titleStr = `${config.calendar.month_short_names[month - 1]} ${year}`;
 
@@ -574,13 +577,11 @@ function buildMiniCalendarTable(
   };
 }
 
-function buildYearlyOverviewTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
+function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
   const cols = typeof tbl.columns === "number" ? tbl.columns : 3;
   const rowCount = Math.max(1, Math.ceil(ctx.months.length / cols));
   const compact = cols >= 3;
   const gutterMm = compact ? 1.2 : 1.8;
-  const legend = tbl.show_legend === false ? [] : ctx.config.calendar.calendars;
-  const base = defaultStyle(ctx.config);
 
   const rowTracks: TrackSpec[] = Array.from({ length: rowCount }, () => ({ value: 1, unit: "fr" as const }));
   const cells: ResolvedCell[][] = [];
@@ -608,26 +609,6 @@ function buildYearlyOverviewTable(tbl: TableConfig, ctx: BuildContext): Resolved
     cells.push(row);
   }
 
-  if (legend.length > 0) {
-    rowTracks.push({ value: 5.5, unit: "mm" });
-    const legendChildren: ResolvedTextItem[] = legend.map((item, idx) =>
-      makeText(item.name, base, {
-        x_align: legend.length === 1 ? 0 : idx / Math.max(1, legend.length - 1),
-        y_align: 0.7,
-        font_size: 5.4,
-        text_color: ctx.config.theme.ink,
-        bg_color: item.bg_color,
-      }),
-    );
-    cells.push([
-      emptyCell({
-        col_span: cols,
-        border: { top: "thin", right: "none", bottom: "none", left: "none" },
-        children: legendChildren,
-      }),
-    ]);
-  }
-
   return {
     kind: "table",
     width: parseDim(tbl.width, "table.width"),
@@ -639,6 +620,42 @@ function buildYearlyOverviewTable(tbl: TableConfig, ctx: BuildContext): Resolved
     col_tracks: Array.from({ length: cols }, () => ({ value: 1, unit: "fr" as const })),
     row_tracks: rowTracks,
     cells,
+  };
+}
+
+function buildCalendarLegendTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
+  const legend = ctx.config.calendar.calendars;
+  const base = defaultStyle(ctx.config);
+  const cols = Math.max(1, legend.length);
+
+  const row: ResolvedCell[] =
+    legend.length > 0
+      ? legend.map((item) =>
+          emptyCell({
+            children: [
+              makeText(item.name, base, {
+                x_align: 0,
+                y_align: 0.65,
+                font_size: 5.5,
+                text_color: ctx.config.theme.muted,
+                dot_color: item.bg_color,
+              }),
+            ],
+          }),
+        )
+      : [emptyCell()];
+
+  return {
+    kind: "table",
+    width: parseDim(tbl.width, "table.width"),
+    height: parseDim(tbl.height, "table.height"),
+    x_align: tbl.x_align ?? 0,
+    y_align: tbl.y_align ?? 0.5,
+    margin: resolveMarginConfig(tbl.margin, "table.margin"),
+    bg_color: resolveColor(tbl.bg_color, ctx.config.theme, "table.bg_color") ?? null,
+    col_tracks: Array.from({ length: cols }, () => ({ value: 1, unit: "fr" as const })),
+    row_tracks: [{ value: 1, unit: "fr" }],
+    cells: [row],
   };
 }
 
@@ -664,9 +681,10 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
       makePlannedDay(new Date(Date.UTC(year, month - 1, d)), config, ctx.rangeStartIso, ctx.rangeEndIso, eventMap),
     );
   }
-  while (dayCells.length % 7 !== 0) dayCells.push(null);
+  // Always pad to 6 full weeks (42 cells) so every month has identical row spacing!
+  while (dayCells.length < 42) dayCells.push(null);
 
-  const weekCount = dayCells.length / 7;
+  const weekCount = 6;
   const base = defaultStyle(config);
   const rowTracks: TrackSpec[] = [
     { value: 4.5, unit: "mm" },
@@ -1154,6 +1172,7 @@ function buildTextItem(
     font_size: raw.font_size ?? inherited.font_size,
     rotate: raw.rotate ?? inherited.rotate,
     bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? null,
+    dot_color: resolveColor(raw.dot_color, th, "text.dot_color") ?? null,
     badge_colors: [],
     link_anchor: resolveLinkTarget(raw.link_to, ctx),
     opacity: raw.opacity ?? 1,
@@ -1202,15 +1221,14 @@ function buildCellFromConfig(
         : cfg.table;
     children.push(buildTable(tblCfg, style, ctx, side));
   }
-  if (cfg.preset !== undefined || cfg.rows !== undefined || cfg.columns !== undefined) {
+  if (cfg.fill !== undefined || cfg.rows !== undefined || cfg.columns !== undefined) {
     children.push(
       buildTable(
         {
-          preset: cfg.preset,
+          fill: cfg.fill,
           rows: cfg.rows,
           columns: cfg.columns,
           half: cfg.half,
-          show_legend: cfg.show_legend,
           row_label: cfg.row_label,
           row_label_width: cfg.row_label_width,
           header_height: cfg.header_height,
@@ -1251,10 +1269,11 @@ function buildTable(
 ): ResolvedTable {
   const th = ctx.config.theme;
 
-  if (tbl.preset === "yearly_overview") return buildYearlyOverviewTable(tbl, ctx);
-  if (tbl.preset === "month_calendar") return buildMonthCalendarTable(tbl, ctx);
-  if (tbl.preset === "week_days") return buildWeekDaysTable(tbl, ctx);
-  if (tbl.preset === "mini_calendar") {
+  if (tbl.fill === "months") return buildMonthsTable(tbl, ctx);
+  if (tbl.fill === "calendar_legend") return buildCalendarLegendTable(tbl, ctx);
+  if (tbl.fill === "month_calendar") return buildMonthCalendarTable(tbl, ctx);
+  if (tbl.fill === "week_days") return buildWeekDaysTable(tbl, ctx);
+  if (tbl.fill === "mini_calendar") {
     const wk = ctx.week!;
     const mid = wk.days[3]!;
     const m = ctx.month ?? { year: mid.year, month: mid.month };
@@ -1593,9 +1612,9 @@ function makeUniqueAnchor(base: string, used: Set<string>): string {
 
 function hasYearlyOverview(cell: CellConfig | undefined): boolean {
   if (!cell) return false;
-  if (cell.preset === "yearly_overview") return true;
-  if (cell.table?.preset === "yearly_overview") return true;
-  if (cell.children?.some((c) => "table" in c && c.table?.preset === "yearly_overview")) return true;
+  if (cell.fill === "months") return true;
+  if (cell.table?.fill === "months") return true;
+  if (cell.children?.some((c) => "table" in c && c.table?.fill === "months")) return true;
   if (Array.isArray(cell.rows)) {
     return cell.rows.some((r) => typeof r === "object" && r !== null && hasYearlyOverview(r));
   }
