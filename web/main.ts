@@ -140,13 +140,13 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function buildSampleConfig(fullCfg: JournalConfig): JournalConfig {
+function buildSamplePlan(fullCfg: JournalConfig, fullPlan: JournalPlan): JournalPlan {
   const start = fullCfg.calendar.start_date!;
   const [y, m] = start.split("-").map(Number) as [number, number];
   const lastDay = daysInMonth(y, m);
   const sampleEnd = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
   const clampedEnd = sampleEnd < fullCfg.calendar.end_date! ? sampleEnd : fullCfg.calendar.end_date!;
-  return {
+  const samplePlan = buildJournalPlan({
     ...fullCfg,
     calendar: {
       ...fullCfg.calendar,
@@ -155,7 +155,30 @@ function buildSampleConfig(fullCfg: JournalConfig): JournalConfig {
     pages: fullCfg.pages.map((p) =>
       p.count !== undefined ? { ...p, count: Math.min(p.count, 2) } : p,
     ),
-  };
+  });
+
+  // Preserve the full date range's months on any yearly_grid block so Overview always reflects the real range!
+  const fullYearlyMonths = fullPlan.units
+    .flatMap((u) => [...(u.page ?? []), ...(u.left ?? []), ...(u.right ?? [])])
+    .find((n) => n.kind === "yearly_grid");
+
+  if (fullYearlyMonths && fullYearlyMonths.kind === "yearly_grid") {
+    for (const u of samplePlan.units) {
+      for (const list of [u.page, u.left, u.right]) {
+        if (!list) continue;
+        for (const n of list) {
+          if (n.kind === "yearly_grid") {
+            n.months = fullYearlyMonths.months.map((mo) => ({
+              ...mo,
+              target_anchor: null,
+            }));
+          }
+        }
+      }
+    }
+  }
+
+  return samplePlan;
 }
 
 function renderStructureList(plan: JournalPlan): void {
@@ -200,7 +223,7 @@ function triggerPreview(): void {
   renderStructureList(fullPlan);
 
   const isSample = scopeSelect.value === "sample";
-  const previewPlan = isSample ? buildJournalPlan(buildSampleConfig(fullCfg)) : fullPlan;
+  const previewPlan = isSample ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
 
   const id = nextReqId++;
   latestPreviewReqId = id;
