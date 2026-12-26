@@ -50,16 +50,16 @@ pages:
             rows: days_of_month
             size: 1fr
             columns:
-              - group: Good Habits
-                items:
+              - name: Good Habits
+                columns:
                   - name: Sleep
                     width: 2
                   - Exercise
                   - Deep Work
                   - Read
               - spacer: 2mm
-              - group: Bad Habits
-                items:
+              - name: Bad Habits
+                columns:
                   - Late Night
                   - Junk Food
                   - Scroll

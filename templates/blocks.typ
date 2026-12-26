@@ -260,8 +260,9 @@
         }
       }
 
-      let has-groups = node.groups.len() > 0
-      let group-h = if has-groups { 4.8mm } else { 0mm }
+      let tier-count = node.header_levels.len()
+      let tier-h = 4.6mm
+      let groups-total-h = tier-count * tier-h
       let col-hdr-h = if node.header_height_mm != none {
         node.header_height_mm * 1mm
       } else if has-vertical {
@@ -269,34 +270,34 @@
       } else {
         5.5mm
       }
-      let body-h = calc.max(8mm, avail.height - group-h - col-hdr-h)
+      let body-h = calc.max(8mm, avail.height - groups-total-h - col-hdr-h)
       let row-h = body-h / calc.max(1, node.rows.len())
 
       stack(
         dir: ttb,
         spacing: 0pt,
-        ..if has-groups {
-          (
-            box(width: avail.width, height: group-h, {
-              for g in node.groups {
-                let first-span = spans.at(g.start_index)
-                let last-span = spans.at(g.start_index + g.span - 1)
-                let gx = first-span.x
-                let gw = (last-span.x + last-span.w) - gx
-                place(
-                  top + left,
-                  dx: gx,
-                  box(
-                    width: gw,
-                    height: group-h,
-                    stroke: (bottom: 0.7pt + th.ink),
-                    align(center + horizon, text(size: 5.4pt, weight: "semibold", fill: th.ink)[#upper(g.name)]),
-                  ),
-                )
-              }
-            }),
-          )
-        } else { () },
+        ..node.header_levels.enumerate().map(((lvl, tier)) =>
+          box(width: avail.width, height: tier-h, {
+            for g in tier {
+              let first-span = spans.at(g.start_index)
+              let last-span = spans.at(g.start_index + g.span - 1)
+              let gx = first-span.x
+              let gw = (last-span.x + last-span.w) - gx
+              let stroke-w = if lvl == 0 { 0.7pt } else { 0.45pt }
+              let stroke-c = if lvl == 0 { th.ink } else { th.rule }
+              place(
+                top + left,
+                dx: gx,
+                box(
+                  width: gw,
+                  height: tier-h,
+                  stroke: (bottom: stroke-w + stroke-c),
+                  align(center + horizon, text(size: 5.3pt, weight: "semibold", fill: if lvl == 0 { th.ink } else { th.muted })[#upper(g.name)]),
+                ),
+              )
+            }
+          })
+        ),
         box(width: avail.width, height: col-hdr-h, {
           if label-w > 0mm and node.row_label != "" {
             place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])

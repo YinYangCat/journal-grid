@@ -53,16 +53,16 @@ pages:
             rows: days_of_month # tag: auto-fills 1..31 + weekend shading
             size: 1fr
             columns:
-              - group: Good Habits
-                items:
+              - name: Good Habits
+                columns:
                   - name: Sleep
                     width: 2    # wide enough -> horizontal label automatically!
                   - Exercise
                   - Deep Work
                   - Read
               - spacer: 2mm     # clean visual gap between sections
-              - group: Bad Habits
-                items:
+              - name: Bad Habits
+                columns:
                   - Late Night
                   - Junk Food
                   - Scroll

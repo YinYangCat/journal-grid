@@ -133,7 +133,7 @@ export type ResolvedNode =
       header_height_mm: number | null;
       rows: ResolvedTableRow[];
       columns: ResolvedTableColumn[];
-      groups: ResolvedTableGroup[];
+      header_levels: ResolvedTableGroup[][];
     }
   | {
       kind: "week_days";
@@ -542,7 +542,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       }
 
       const resolvedCols: ResolvedTableColumn[] = [];
-      const resolvedGroups: ResolvedTableGroup[] = [];
+      const rawGroups: Array<{ level: number; name: string; start_index: number; span: number }> = [];
 
       if (colsSpec === "days_of_week") {
         for (const day of ctx.week!.days) {
@@ -555,45 +555,49 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
           });
         }
       } else {
-        const pushLeaf = (entry: string | { name: string; width?: number; label?: TableLabelOrientation }) => {
-          if (typeof entry === "string") {
-            resolvedCols.push({
-              kind: "col",
-              name: entry,
-              width: 1,
-              label: "auto",
-              tone: "normal",
-            });
-          } else {
-            resolvedCols.push({
-              kind: "col",
-              name: entry.name,
-              width: entry.width ?? 1,
-              label: entry.label ?? "auto",
-              tone: "normal",
-            });
+        const walkColumns = (entries: TableColumnEntryConfig[], level: number): void => {
+          for (const entry of entries) {
+            if (typeof entry === "string") {
+              resolvedCols.push({
+                kind: "col",
+                name: entry,
+                width: 1,
+                label: "auto",
+                tone: "normal",
+              });
+            } else if ("spacer" in entry) {
+              const widthMm =
+                typeof entry.spacer === "string" ? parseGapMm(entry.spacer, "spacer") : 2;
+              resolvedCols.push({ kind: "spacer", width_mm: widthMm });
+            } else if (entry.columns && entry.columns.length > 0) {
+              const startIndex = resolvedCols.length;
+              walkColumns(entry.columns, level + 1);
+              const span = resolvedCols.length - startIndex;
+              if (span > 0) {
+                rawGroups.push({ level, name: entry.name, start_index: startIndex, span });
+              }
+            } else {
+              resolvedCols.push({
+                kind: "col",
+                name: entry.name,
+                width: entry.width ?? 1,
+                label: entry.label ?? "auto",
+                tone: "normal",
+              });
+            }
           }
         };
+        walkColumns(colsSpec as TableColumnEntryConfig[], 0);
+      }
 
-        for (const entry of colsSpec as TableColumnEntryConfig[]) {
-          if (typeof entry === "string") {
-            pushLeaf(entry);
-          } else if ("spacer" in entry) {
-            const widthMm =
-              typeof entry.spacer === "string" ? parseGapMm(entry.spacer, "spacer") : 2;
-            resolvedCols.push({ kind: "spacer", width_mm: widthMm });
-          } else if ("group" in entry) {
-            const startIndex = resolvedCols.length;
-            for (const item of entry.items) pushLeaf(item);
-            resolvedGroups.push({
-              name: entry.group,
-              start_index: startIndex,
-              span: resolvedCols.length - startIndex,
-            });
-          } else {
-            pushLeaf(entry);
-          }
-        }
+      const maxLevel = rawGroups.reduce((m, g) => Math.max(m, g.level), -1);
+      const headerLevels: ResolvedTableGroup[][] = [];
+      for (let lvl = 0; lvl <= maxLevel; lvl++) {
+        headerLevels.push(
+          rawGroups
+            .filter((g) => g.level === lvl)
+            .map(({ name, start_index, span }) => ({ name, start_index, span })),
+        );
       }
 
       return {
@@ -610,7 +614,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             : null,
         rows: resolvedRows,
         columns: resolvedCols,
-        groups: resolvedGroups,
+        header_levels: headerLevels,
       };
     }
     case "week_days": {

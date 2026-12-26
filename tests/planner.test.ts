@@ -146,7 +146,7 @@ test("leap year 2028 includes 29 rows in February days_of_month table", () => {
   assert.equal(febTable.rows[28]!.label, "29");
 });
 
-test("table supports grouped sections, spacers, custom widths, and custom blank logs", () => {
+test("table supports recursive nested columns (multi-level), spacers, custom widths, and blank logs", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     pages: [
@@ -159,9 +159,15 @@ test("table supports grouped sections, spacers, custom widths, and custom blank 
             rows: "days_of_month",
             size: "1fr",
             columns: [
-              { group: "Good Habits", items: [{ name: "Sleep", width: 2 }, "Exercise"] },
+              {
+                name: "Good Habits",
+                columns: [
+                  { name: "Body", columns: [{ name: "Sleep", width: 2 }, "Run"] },
+                  "Read",
+                ],
+              },
               { spacer: "2mm" },
-              { group: "Bad Habits", items: ["Late Night", "Scroll"] },
+              { name: "Bad Habits", columns: ["Late Night", "Scroll"] },
             ],
           },
         ],
@@ -185,12 +191,17 @@ test("table supports grouped sections, spacers, custom widths, and custom blank 
   const plan = buildJournalPlan(cfg);
   const leftTable = findNodes(plan.units[0]!.left, "table")[0];
   assert.ok(leftTable && leftTable.kind === "table");
-  assert.equal(leftTable.groups.length, 2);
-  assert.deepEqual(leftTable.groups[0], { name: "Good Habits", start_index: 0, span: 2 });
-  assert.deepEqual(leftTable.groups[1], { name: "Bad Habits", start_index: 3, span: 2 });
-  assert.equal(leftTable.columns[2]!.kind, "spacer");
+  assert.equal(leftTable.header_levels.length, 2);
+  assert.deepEqual(leftTable.header_levels[0], [
+    { name: "Good Habits", start_index: 0, span: 3 },
+    { name: "Bad Habits", start_index: 4, span: 2 },
+  ]);
+  assert.deepEqual(leftTable.header_levels[1], [
+    { name: "Body", start_index: 0, span: 2 },
+  ]);
+  assert.equal(leftTable.columns[3]!.kind, "spacer");
 
-  const pages = compilePlanWithTypst("table-groups-and-log", plan);
+  const pages = compilePlanWithTypst("table-recursive-columns", plan);
   assert.equal(pages, 2);
 });
 

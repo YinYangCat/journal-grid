@@ -66,15 +66,11 @@ export interface CalendarConfig {
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
 export type TableRowsConfig = "days_of_month" | "days_of_week" | string[] | number;
 
-export interface TableColumnLeafConfig {
+export interface TableColumnObjectConfig {
   name: string;
   width?: number;
   label?: TableLabelOrientation;
-}
-
-export interface TableColumnGroupConfig {
-  group: string;
-  items: Array<string | TableColumnLeafConfig>;
+  columns?: TableColumnEntryConfig[];
 }
 
 export interface TableColumnSpacerConfig {
@@ -83,8 +79,7 @@ export interface TableColumnSpacerConfig {
 
 export type TableColumnEntryConfig =
   | string
-  | TableColumnLeafConfig
-  | TableColumnGroupConfig
+  | TableColumnObjectConfig
   | TableColumnSpacerConfig;
 
 export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[];
@@ -490,56 +485,54 @@ function validateNodeList(
           );
         }
       } else if (Array.isArray(c) && c.length > 0) {
-        const validateLeafCol = (entry: unknown, cf: string): void => {
-          if (typeof entry === "string") return;
-          if (!entry || typeof entry !== "object") {
-            throw new Error(`Invalid config: "${cf}" must be a string or { name, width, label }.`);
+        const validateColumnEntries = (entries: unknown[], cfBase: string, depth: number): void => {
+          if (depth > 6) {
+            throw new Error(`Invalid config: "${cfBase}" exceeds maximum column nesting depth (6).`);
           }
-          const obj = entry as Record<string, unknown>;
-          if (typeof obj.name !== "string") {
-            throw new Error(`Invalid config: "${cf}.name" must be a string.`);
-          }
-          if (obj.width !== undefined) {
-            const w = assertPositiveNumber(obj.width, `${cf}.width`);
-            if (!Number.isInteger(w) || w > 6) {
-              throw new Error(`Invalid config: "${cf}.width" must be an integer 1..6.`);
+          for (let ci = 0; ci < entries.length; ci++) {
+            const entry = entries[ci] as Record<string, unknown> | string | null;
+            const cf = `${cfBase}[${ci}]`;
+            if (typeof entry === "string") continue;
+            if (!entry || typeof entry !== "object") {
+              throw new Error(`Invalid config: "${cf}" must be a string, column object, or spacer.`);
             }
-          }
-          if (
-            obj.label !== undefined &&
-            obj.label !== "auto" &&
-            obj.label !== "horizontal" &&
-            obj.label !== "vertical"
-          ) {
-            throw new Error(`Invalid config: "${cf}.label" must be "auto", "horizontal", or "vertical".`);
+            if ("spacer" in entry) {
+              if (typeof entry.spacer === "string") {
+                parseGapMm(entry.spacer, `${cf}.spacer`);
+              } else if (typeof entry.spacer !== "boolean") {
+                throw new Error(`Invalid config: "${cf}.spacer" must be true or "<number>mm".`);
+              }
+              continue;
+            }
+            if (typeof entry.name !== "string") {
+              throw new Error(`Invalid config: "${cf}.name" must be a string.`);
+            }
+            if (entry.columns !== undefined) {
+              if (!Array.isArray(entry.columns) || entry.columns.length === 0) {
+                throw new Error(`Invalid config: "${cf}.columns" must be a non-empty array.`);
+              }
+              validateColumnEntries(entry.columns, `${cf}.columns`, depth + 1);
+            } else {
+              if (entry.width !== undefined) {
+                const w = assertPositiveNumber(entry.width, `${cf}.width`);
+                if (!Number.isInteger(w) || w > 6) {
+                  throw new Error(`Invalid config: "${cf}.width" must be an integer 1..6.`);
+                }
+              }
+              if (
+                entry.label !== undefined &&
+                entry.label !== "auto" &&
+                entry.label !== "horizontal" &&
+                entry.label !== "vertical"
+              ) {
+                throw new Error(
+                  `Invalid config: "${cf}.label" must be "auto", "horizontal", or "vertical".`,
+                );
+              }
+            }
           }
         };
-
-        for (let ci = 0; ci < c.length; ci++) {
-          const entry = c[ci] as Record<string, unknown> | string | null;
-          const cf = `${nodeField}.columns[${ci}]`;
-          if (typeof entry === "string") continue;
-          if (!entry || typeof entry !== "object") {
-            throw new Error(`Invalid config: "${cf}" must be a string, column object, group, or spacer.`);
-          }
-          if ("spacer" in entry) {
-            if (typeof entry.spacer === "string") {
-              parseGapMm(entry.spacer, `${cf}.spacer`);
-            } else if (typeof entry.spacer !== "boolean") {
-              throw new Error(`Invalid config: "${cf}.spacer" must be true or "<number>mm".`);
-            }
-          } else if ("group" in entry) {
-            if (typeof entry.group !== "string") {
-              throw new Error(`Invalid config: "${cf}.group" must be a string.`);
-            }
-            if (!Array.isArray(entry.items) || entry.items.length === 0) {
-              throw new Error(`Invalid config: "${cf}.items" must be a non-empty array.`);
-            }
-            entry.items.forEach((it, ii) => validateLeafCol(it, `${cf}.items[${ii}]`));
-          } else {
-            validateLeafCol(entry, cf);
-          }
-        }
+        validateColumnEntries(c, `${nodeField}.columns`, 1);
       } else {
         throw new Error(
           `Invalid config: "${nodeField}.columns" must be "days_of_week" or a non-empty array of columns/groups/spacers.`,
@@ -689,8 +682,8 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
               size: "1fr",
               columns: [
                 {
-                  group: "Good Habits",
-                  items: [
+                  name: "Good Habits",
+                  columns: [
                     { name: "Sleep", width: 2 },
                     "Exercise",
                     "Deep Work",
@@ -699,8 +692,8 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
                 },
                 { spacer: "2mm" },
                 {
-                  group: "Bad Habits",
-                  items: ["Late Night", "Junk Food", "Scroll"],
+                  name: "Bad Habits",
+                  columns: ["Late Night", "Junk Food", "Scroll"],
                 },
               ],
             },
