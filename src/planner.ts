@@ -1047,7 +1047,7 @@ function expandDaysOfMonthRows(baseCfg: TableRowObjectConfig, ctx: BuildContext)
     const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, ctx.rangeStartIso, ctx.rangeEndIso, ctx.eventMap);
     out.push({
       key: String(d),
-      dayLabel: `${day.day} ${day.day_short.slice(0, 2)}`,
+      dayLabel: `${day.day} ${day.day_short}`,
       height: h,
       shaded: day.is_weekend || day.is_holiday,
       toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
@@ -1062,7 +1062,7 @@ function expandDaysOfWeekRows(baseCfg: TableRowObjectConfig, ctx: BuildContext):
   const h = parseTrack(baseCfg.height, "rows.days_of_week.height");
   return ctx.week!.days.map((day) => ({
     key: String(day.day),
-    dayLabel: `${day.day} ${day.day_short.slice(0, 2)}`,
+    dayLabel: `${day.day} ${day.day_short}`,
     height: h,
     shaded: day.is_weekend || day.is_holiday,
     toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,

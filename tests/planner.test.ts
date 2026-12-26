@@ -198,7 +198,7 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal((trackerTbl.cells[1]![2]!.children[0] as ResolvedTextItem).rotate, -90);
 
   // Row 2: Day 1 — day column auto-filled + Ergogen override on sleep row "1"
-  assert.equal((trackerTbl.cells[2]![0]!.children[0] as ResolvedTextItem).text, "1 Fr");
+  assert.equal((trackerTbl.cells[2]![0]!.children[0] as ResolvedTextItem).text, "1 Fri");
   const sleepDay1 = trackerTbl.cells[2]![1]!;
   assert.equal(sleepDay1.bg_color, "#FDE2D8");
   const sleepText = sleepDay1.children[0] as ResolvedTextItem;
