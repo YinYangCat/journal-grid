@@ -296,23 +296,23 @@ test("parseIcsEvents parses single-day, multi-day all-day, and folded .ics event
   assert.ok(pages > 0);
 });
 
-test("overlapping calendars produce multi-slice pie badges and legend and compile in Typst", () => {
+test("overlapping calendars produce multi-slice pie badges, legend, and reject reserved text colors", () => {
   const cfg = resolveConfig({
     calendar: {
       year: 2027,
       start_date: "2027-01-01",
       end_date: "2027-04-30",
       calendars: [
-        { name: "Thai Holidays", bg_color: "#B84A39", text_color: "#FFFFFF" },
-        { name: "Birthdays", bg_color: "#3B82F6", text_color: "#FFFFFF" },
-        { name: "University", bg_color: "#16A34A", text_color: "#FFFFFF" },
+        { name: "Thai Holidays", bg_color: "#FDE2D8", text_color: "#262626" },
+        { name: "Birthdays", bg_color: "#DBEAFE", text_color: "#262626" },
+        { name: "University", bg_color: "#DCFCE7", text_color: "#262626" },
       ],
       events: [
-        { date: "2027-04-13", label: "Songkran", bg_color: "#B84A39", text_color: "#FFFFFF" },
-        { date: "2027-04-13", label: "Mom's Birthday", bg_color: "#3B82F6", text_color: "#FFFFFF" },
-        { date: "2027-04-13", label: "Finals Week", bg_color: "#16A34A", text_color: "#FFFFFF" },
-        { date: "2027-04-14", label: "Songkran", bg_color: "#B84A39", text_color: "#FFFFFF" },
-        { date: "2027-04-14", label: "Exam", bg_color: "#16A34A", text_color: "#FFFFFF" },
+        { date: "2027-04-13", label: "Songkran", bg_color: "#FDE2D8" },
+        { date: "2027-04-13", label: "Mom's Birthday", bg_color: "#DBEAFE" },
+        { date: "2027-04-13", label: "Finals Week", bg_color: "#DCFCE7" },
+        { date: "2027-04-14", label: "Songkran", bg_color: "#FDE2D8" },
+        { date: "2027-04-14", label: "Exam", bg_color: "#DCFCE7" },
       ],
     },
     pages: [
@@ -334,6 +334,18 @@ test("overlapping calendars produce multi-slice pie badges and legend and compil
   assert.equal(apr13?.badges.length, 3);
   const apr14 = yearly.months[3]!.weeks.flat().find((c) => c.iso === "2027-04-14");
   assert.equal(apr14?.badges.length, 2);
+
+  // Reserved Sunday/Saturday/ink colors rejected as badge bg_color
+  assert.throws(
+    () =>
+      resolveConfig({
+        calendar: {
+          year: 2027,
+          events: [{ date: "2027-01-01", label: "Test", bg_color: "#B84A39" }],
+        },
+      }),
+    /reserved day font color/,
+  );
 
   const pages = compilePlanWithTypst("pie-overlap-badges", plan);
   assert.equal(pages, 1);

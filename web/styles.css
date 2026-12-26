@@ -437,26 +437,24 @@ body {
   font-size: 10px;
 }
 
-.ics-color-pair {
+.ics-swatch-row {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
-.ics-color-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.ics-color-input {
-  width: 18px;
-  height: 16px;
+.ics-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: transparent;
   cursor: pointer;
+}
+
+.ics-swatch.active {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
 }
 
 .ics-pill-remove {

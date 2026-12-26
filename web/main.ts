@@ -101,12 +101,19 @@ const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "modu
 let nextReqId = 1;
 let latestPreviewReqId = 0;
 let pendingPdfReqId: number | null = null;
-const DEFAULT_CALENDAR_COLORS = ["#B84A39", "#3B82F6", "#16A34A", "#9333EA", "#D97706"];
+// Curated pastel palette — guaranteed high contrast with reserved ink / Sat / Sun font colors.
+const CALENDAR_SWATCHES = [
+  { name: "Peach", hex: "#FDE2D8" },
+  { name: "Sky", hex: "#DBEAFE" },
+  { name: "Mint", hex: "#DCFCE7" },
+  { name: "Butter", hex: "#FEF3C7" },
+  { name: "Lavender", hex: "#EDE9FE" },
+  { name: "Rose", hex: "#FCE7F3" },
+];
 
 interface ImportedCalendar {
   name: string;
   bg_color: string;
-  text_color: string;
   events: CalendarEventConfig[];
 }
 
@@ -229,7 +236,6 @@ function parseEditorConfig(source: string): JournalConfig {
           ...ev,
           bg_color: c.bg_color,
           color: c.bg_color,
-          text_color: c.text_color,
           calendar_name: c.name,
         })),
       ),
@@ -239,7 +245,7 @@ function parseEditorConfig(source: string): JournalConfig {
       ...importedCalendars.map((c) => ({
         name: c.name,
         bg_color: c.bg_color,
-        text_color: c.text_color,
+        text_color: cfg.theme.ink,
       })),
     ];
   }
@@ -288,33 +294,23 @@ function renderIcsList(): void {
     const countEl = document.createElement("span");
     countEl.textContent = `${cal.events.length} events`;
 
-    const colorPair = document.createElement("div");
-    colorPair.className = "ics-color-pair";
-
-    const makeColorPicker = (labelText: string, value: string, onChange: (hex: string) => void) => {
-      const lbl = document.createElement("label");
-      lbl.className = "ics-color-label";
-      const span = document.createElement("span");
-      span.textContent = labelText;
-      const input = document.createElement("input");
-      input.type = "color";
-      input.className = "ics-color-input";
-      input.value = value;
-      input.addEventListener("input", () => {
-        onChange(input.value);
+    const swatchRow = document.createElement("div");
+    swatchRow.className = "ics-swatch-row";
+    for (const sw of CALENDAR_SWATCHES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ics-swatch" + (cal.bg_color.toUpperCase() === sw.hex ? " active" : "");
+      btn.style.background = sw.hex;
+      btn.title = sw.name;
+      btn.addEventListener("click", () => {
+        cal.bg_color = sw.hex;
+        renderIcsList();
         triggerPreview();
       });
-      lbl.append(span, input);
-      return lbl;
-    };
+      swatchRow.appendChild(btn);
+    }
 
-    colorPair.append(
-      makeColorPicker("color", cal.bg_color, (hex) => {
-        cal.bg_color = hex;
-      }),
-    );
-
-    controls.append(countEl, colorPair);
+    controls.append(countEl, swatchRow);
     pill.append(top, controls);
     icsList.appendChild(pill);
   });
@@ -592,13 +588,11 @@ icsInput.addEventListener("change", async () => {
   for (const file of files) {
     const text = await file.text();
     const events = parseIcsEvents(text);
-    const color =
-      DEFAULT_CALENDAR_COLORS[importedCalendars.length % DEFAULT_CALENDAR_COLORS.length]!;
+    const swatch = CALENDAR_SWATCHES[importedCalendars.length % CALENDAR_SWATCHES.length]!;
     const cleanName = file.name.replace(/\.ics$/i, "");
     importedCalendars.push({
       name: cleanName,
-      bg_color: color,
-      text_color: "#FFFFFF",
+      bg_color: swatch.hex,
       events,
     });
   }

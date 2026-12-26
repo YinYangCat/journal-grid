@@ -1025,6 +1025,29 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     ),
   };
 
+  // Prevent calendar badge backgrounds from colliding with reserved day font colors (ink, Sat, Sun).
+  const reservedTextColors = new Set([
+    theme.ink.toUpperCase(),
+    theme.accent.toUpperCase(),
+    theme.saturday_accent.toUpperCase(),
+  ]);
+  for (let i = 0; i < events.length; i++) {
+    const bg = events[i]!.bg_color;
+    if (bg && reservedTextColors.has(bg.toUpperCase())) {
+      throw new Error(
+        `Invalid config: "calendar.events[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
+      );
+    }
+  }
+  for (let i = 0; i < calendars.length; i++) {
+    const bg = calendars[i]!.bg_color;
+    if (reservedTextColors.has(bg.toUpperCase())) {
+      throw new Error(
+        `Invalid config: "calendar.calendars[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
+      );
+    }
+  }
+
   const goodnotes: GoodNotesConfig = {
     hyperlinks: raw.goodnotes?.hyperlinks ?? true,
     bookmarks: raw.goodnotes?.bookmarks ?? true,

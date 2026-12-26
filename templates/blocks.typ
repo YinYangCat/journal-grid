@@ -70,10 +70,9 @@
 }
 
 // Renders a circular day badge; splits cleanly into 2, 3, or 4 pie slices when calendars overlap.
-#let render-day-circle(day-num, fs, badges) = {
+#let render-day-circle(day-num, fs, badges, txt-clr) = {
   let d = fs * 1.75
   let n = badges.len()
-  let txt-clr = rgb(badges.at(0).text_color)
 
   box(width: d, height: d, radius: 50%, clip: true, {
     if n == 1 {
@@ -128,20 +127,18 @@
         } else {
           let badges = cell.at("badges", default: ())
           let hl = cell.at("in_current_week", default: false)
+          let clr = if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
           if badges.len() > 0 {
-            render-day-circle(cell.day, fs, badges)
+            render-day-circle(cell.day, fs, badges, clr)
+          } else if hl {
+            box(
+              fill: th.weekend,
+              radius: 1.2pt,
+              inset: (x: 1pt, y: 0.6pt),
+              text(size: fs, weight: "bold", fill: clr)[#cell.day],
+            )
           } else {
-            let clr = if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
-            if hl {
-              box(
-                fill: th.weekend,
-                radius: 1.2pt,
-                inset: (x: 1pt, y: 0.6pt),
-                text(size: fs, weight: "bold", fill: clr)[#cell.day],
-              )
-            } else {
-              text(size: fs, fill: clr)[#cell.day]
-            }
+            text(size: fs, fill: clr)[#cell.day]
           }
         }
       }),
