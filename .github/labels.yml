@@ -1,0 +1,34 @@
+# Standard GitHub Issue & PR Labels
+# Sync via GitHub UI or: `gh label create <name> --color <color> --description "<description>" --force`
+
+- name: bug
+  color: "d73a4a"
+  description: Something isn't working as expected
+
+- name: enhancement
+  color: "a2eeef"
+  description: New feature or improvement request
+
+- name: layout-engine
+  color: "1d76db"
+  description: Core schema, planner, or Typst table renderer (src/ & templates/)
+
+- name: web-ui
+  color: "5319e7"
+  description: Browser YAML workbench, preview, or WASM worker (web/)
+
+- name: print-imposition
+  color: "fbca04"
+  description: A4/A3/Letter imposition, sewn signatures, loose-leaf, crop marks (src/impose.ts)
+
+- name: calendar-ics
+  color: "0e8a16"
+  description: Calendar math, week numbering, or .ics import/badges
+
+- name: documentation
+  color: "0075ca"
+  description: README, ADR, CONTRIBUTING, or AI_GUIDE.md
+
+- name: good first issue
+  color: "7057ff"
+  description: Good entry point for new contributors
