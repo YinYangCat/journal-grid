@@ -141,7 +141,12 @@ pages:
             top: 3mm
           table:
             fill: months
-            columns: 2
+            month_cell: *mini_cal
+            columns:
+              left:
+                border:
+                  right: thin
+              right:
         - height: 5.5mm
           border:
             top: thin

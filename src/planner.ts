@@ -664,10 +664,15 @@ function buildMonthMatrixTable(
 }
 
 function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
-  const cols = typeof tbl.columns === "number" ? tbl.columns : 3;
+  const th = ctx.config.theme;
+  const base = defaultStyle(ctx.config);
+  const tableBorder = tbl.border ? resolveBorderConfig(tbl.border, "table.border", NO_BORDER, th) : NO_BORDER;
+  const colNodes = normalizeColumnTree(tbl.columns ?? 3, ctx);
+  const { leaves } = flattenColumns(colNodes, base, tableBorder, ctx);
+  const cols = Math.max(1, leaves.length);
   const rowCount = Math.max(1, Math.ceil(ctx.months.length / cols));
   const compact = cols >= 3;
-  const gutterMm = compact ? 1.0 : 1.2;
+  const gutterMm = compact ? 1.0 : 1.5;
 
   const defaultMonthCell: CellConfig = tbl.month_cell ?? {
     rows: [
@@ -697,17 +702,17 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
     ],
   };
 
-  const base = defaultStyle(ctx.config);
   const rowTracks: TrackSpec[] = Array.from({ length: rowCount }, () => ({ value: 1, unit: "fr" as const }));
   const cells: ResolvedCell[][] = [];
 
   for (let r = 0; r < rowCount; r++) {
     const row: ResolvedCell[] = [];
     for (let c = 0; c < cols; c++) {
+      const leaf = leaves[c]!;
       const idx = r * cols + c;
       const m = ctx.months[idx];
       if (!m) {
-        row.push(emptyCell());
+        row.push(emptyCell({ border: leaf.border, bg_color: leaf.style.bg_color }));
         continue;
       }
       const mCtx: BuildContext = { ...ctx, month: m };
@@ -719,8 +724,8 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
       };
       const built = buildCellFromConfig(
         { ...defaultMonthCell, margin: cellMargin },
-        base,
-        NO_BORDER,
+        leaf.style,
+        leaf.border,
         mCtx,
       );
       row.push(built);
@@ -735,8 +740,8 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
     x_align: tbl.x_align ?? 0.5,
     y_align: tbl.y_align ?? 0.5,
     margin: resolveMarginConfig(tbl.margin, "table.margin"),
-    bg_color: resolveColor(tbl.bg_color, ctx.config.theme, "table.bg_color") ?? null,
-    col_tracks: Array.from({ length: cols }, () => ({ value: 1, unit: "fr" as const })),
+    bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
+    col_tracks: leaves.map((l) => l.width),
     row_tracks: rowTracks,
     cells,
   };
