@@ -309,6 +309,72 @@
   }
 }
 
+// Renders corner trim crop marks outside a box so marks vanish cleanly when cut.
+#let draw-crop-marks(x, y, w, h, th) = {
+  let off = 1.5mm
+  let len = 4.5mm
+  let st = 0.35pt + th.muted
+
+  // Top-left
+  place(top + left, dx: x - off - len, dy: y, line(length: len, stroke: st))
+  place(top + left, dx: x, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+  // Top-right
+  place(top + left, dx: x + w + off, dy: y, line(length: len, stroke: st))
+  place(top + left, dx: x + w, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+  // Bottom-left
+  place(top + left, dx: x - off - len, dy: y + h, line(length: len, stroke: st))
+  place(top + left, dx: x, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+  // Bottom-right
+  place(top + left, dx: x + w + off, dy: y + h, line(length: len, stroke: st))
+  place(top + left, dx: x + w, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+}
+
+#let emit-imposed-sheet(imp, sheet, th) = {
+  let sw = imp.sheet_width_mm * 1mm
+  let sh = imp.sheet_height_mm * 1mm
+  page(
+    width: sw,
+    height: sh,
+    fill: th.surface,
+    margin: 0pt,
+    context {
+      box(width: sw, height: sh, {
+        for slot in sheet.slots {
+          let sx = slot.x_mm * 1mm
+          let sy = slot.y_mm * 1mm
+          let slot-w = slot.width_mm * 1mm
+          let slot-h = slot.height_mm * 1mm
+          place(top + left, dx: sx, dy: sy, render-node("cell", slot.page, slot-w, slot-h, th, false))
+          if imp.crop_marks and imp.mode == "loose-leaf" {
+            draw-crop-marks(sx, sy, slot-w, slot-h, th)
+          }
+        }
+        if imp.crop_marks and imp.mode == "signatures" and sheet.crop_box != none {
+          let cb = sheet.crop_box
+          draw-crop-marks(cb.x_mm * 1mm, cb.y_mm * 1mm, cb.width_mm * 1mm, cb.height_mm * 1mm, th)
+        }
+        if sheet.fold_x_mm != none and sheet.crop_box != none {
+          let fx = sheet.fold_x_mm * 1mm
+          let cy = sheet.crop_box.y_mm * 1mm
+          let ch = sheet.crop_box.height_mm * 1mm
+          let fold-st = (paint: th.muted, thickness: 0.35pt, dash: "dashed")
+          // Top & bottom spine fold ticks in the trim margin (vanish when trimmed)
+          place(top + left, dx: fx, dy: cy - 6mm, line(start: (0pt, 0pt), end: (0pt, 4.5mm), stroke: fold-st))
+          place(top + left, dx: fx, dy: cy + ch + 1.5mm, line(start: (0pt, 0pt), end: (0pt, 4.5mm), stroke: fold-st))
+        }
+        // Subtle outside-trim sheet label (helps keep printed sheets in exact signature order!)
+        if sheet.sheet_label != "" {
+          place(
+            bottom + center,
+            dy: -4mm,
+            text(size: 5.5pt, fill: th.muted)[#sheet.sheet_label],
+          )
+        }
+      })
+    },
+  )
+}
+
 #let emit-single-page(paper, th, body) = {
   let w = paper.width_mm * 1mm
   let h = paper.height_mm * 1mm

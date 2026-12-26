@@ -1,3 +1,4 @@
+import type { ImpositionPlan } from "./impose.js";
 import {
   type CellChildConfig,
   type CellConfig,
@@ -122,6 +123,7 @@ export interface JournalPlan {
   theme: ThemeConfig;
   goodnotes: JournalConfig["goodnotes"];
   units: PlannedUnit[];
+  imposition?: ImpositionPlan;
 }
 
 export interface PlannedEvent {

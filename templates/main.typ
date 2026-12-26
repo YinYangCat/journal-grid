@@ -15,20 +15,28 @@
 #set text(font: th.font, fill: th.ink, size: 7pt)
 #set par(leading: 0.45em, justify: false)
 
-#for unit in plan.units {
-  if unit.kind == "single" {
-    emit-single-page(paper, th, {
-      pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: bm)
-      render-node("cell", unit.page, pw, ph, th, links)
-    })
-  } else {
-    let left-body = {
-      pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: bm)
-      render-node("cell", unit.left, pw, ph, th, links)
+#let imp = plan.at("imposition", default: none)
+
+#if imp != none {
+  for sheet in imp.sheets {
+    emit-imposed-sheet(imp, sheet, th)
+  }
+} else {
+  for unit in plan.units {
+    if unit.kind == "single" {
+      emit-single-page(paper, th, {
+        pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: bm)
+        render-node("cell", unit.page, pw, ph, th, links)
+      })
+    } else {
+      let left-body = {
+        pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: bm)
+        render-node("cell", unit.left, pw, ph, th, links)
+      }
+      let right-body = {
+        render-node("cell", unit.right, pw, ph, th, links)
+      }
+      emit-spread(paper, th, left-body, right-body)
     }
-    let right-body = {
-      render-node("cell", unit.right, pw, ph, th, links)
-    }
-    emit-spread(paper, th, left-body, right-body)
   }
 }
