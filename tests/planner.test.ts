@@ -271,19 +271,35 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
           children: [
             {
               table: {
-                fill: "month_matrix",
                 width: "32mm",
                 height: "24mm",
                 x_align: 1,
                 y_align: 0,
                 margin: "2mm",
                 bg_color: "#FFFFFF",
-                title_row: { height: "3.2mm", font_size: 5.8, text_style: "bold" },
-                weekday_header: { height: "2.5mm", font_size: 4.3, chars: 2 },
-                day_cell: {
-                  highlight_week: true,
-                  texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 4.9 }],
-                },
+                rows: [
+                  {
+                    height: "3.2mm",
+                    border: { bottom: "thin" },
+                    text: "{{month_short}} {{year}}",
+                    link_to: "month",
+                    x_align: 0,
+                    y_align: 0.5,
+                    font_size: 5.8,
+                    text_style: "bold",
+                  },
+                  { height: "2.5mm", table: { fill: "weekdays", chars: 2, font_size: 4.3 } },
+                  {
+                    height: "1fr",
+                    table: {
+                      fill: "month_matrix",
+                      day_cell: {
+                        highlight_week: true,
+                        texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 4.9 }],
+                      },
+                    },
+                  },
+                ],
               },
             },
           ],
@@ -537,8 +553,6 @@ calendar:
 components:
   base_cal: &base_cal
     fill: month_matrix
-    weekday_header:
-      chars: 3
 pages:
   - repeat: monthly
     left:
@@ -555,12 +569,12 @@ pages:
   const leftRoot = findFirstTable(plan.units[0]!.left!)!;
   const leftMat = findFirstTable(leftRoot.cells[0]![0]!)!;
   assert.equal(leftMat.col_tracks.length, 5); // Mon..Fri work week
-  assert.equal(leftMat.row_tracks.length, 7); // 1 header + 6 week rows
+  assert.equal(leftMat.row_tracks.length, 6); // Pure 6 week rows (no baked-in headers!)
 
   const rightRoot = findFirstTable(plan.units[0]!.right!)!;
   const rightMat = findFirstTable(rightRoot.cells[0]![0]!)!;
   assert.equal(rightMat.col_tracks.length, 7);
-  assert.equal(rightMat.row_tracks.length, 4); // 1 header + 3 sliced week rows
+  assert.equal(rightMat.row_tracks.length, 3); // 3 sliced week rows
 
   const pages = compilePlanToPdf(plan, "month-matrix-slice");
   assert.equal(pages, 2);

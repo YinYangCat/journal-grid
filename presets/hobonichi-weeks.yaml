@@ -30,54 +30,68 @@ goodnotes:
   hyperlinks: true
   bookmarks: true
 
-# Reusable building blocks (define once with &name, reuse anywhere with <<: *name):
+# Reusable building blocks (define once with &name, reuse anywhere with *name or <<: *name):
 components:
   mini_cal: &mini_cal
-    fill: month_matrix
-    title_row:
-      height: 3.2mm
-      font_size: 5.8
-      text_style: bold
-      border:
-        bottom: thin
-    weekday_header:
-      height: 2.5mm
-      font_size: 4.3
-      text_color: muted
-      chars: 2
-    day_cell:
-      highlight_week: true
-      texts:
-        - text: "{{day}}"
-          badge: true
-          x_align: 0.5
-          y_align: 0.5
-          font_size: 4.9
+    rows:
+      - height: 3.2mm
+        border:
+          bottom: thin
+        text: "{{month_short}} {{year}}"
+        link_to: month
+        x_align: 0
+        y_align: 0.5
+        font_size: 5.8
+        text_style: bold
+      - height: 2.5mm
+        table:
+          fill: weekdays
+          chars: 2
+          font_size: 4.3
+          text_color: muted
+      - height: 1fr
+        table:
+          fill: month_matrix
+          day_cell:
+            highlight_week: true
+            texts:
+              - text: "{{day}}"
+                badge: true
+                x_align: 0.5
+                y_align: 0.5
+                font_size: 4.9
 
-  month_cal: &month_cal
-    fill: month_matrix
-    weekday_header:
-      height: 4.5mm
-      font_size: 6
-      text_style: bold
-      text_color: muted
-      chars: 3
-    day_cell:
-      border: thin
-      shade_weekends: true
-      texts:
-        - text: "{{day}}"
-          badge: true
+  month_day_cell: &month_day_cell
+    border: thin
+    shade_weekends: true
+    texts:
+      - text: "{{day}}"
+        badge: true
+        x_align: 0
+        y_align: 0
+        margin: 0.7mm
+        font_size: 6.5
+        text_style: bold
+      - text: "{{events}}"
+        x_align: 0
+        y_align: 0.45
+        margin: 0.7mm
+        font_size: 4.5
+
+  monthly_notes: &monthly_notes
+    height: 37mm
+    table:
+      rows:
+        - height: 5mm
+          text: "MONTHLY NOTES"
           x_align: 0
-          y_align: 0
-          margin: 0.7mm
-          font_size: 6.5
+          y_align: 0.6
+          font_size: 5.8
           text_style: bold
-        - text: "{{events}}"
-          x_align: 0
-          y_align: 0.45
-          margin: 0.7mm
-          font_size: 4.5
+          text_color: muted
+        - height: 1fr
+          pattern: dot
+          border: thin
 
 pages:
   - name: Cover
@@ -342,22 +356,22 @@ pages:
                     bottom: 1.5pt
                   font_size: 9.5
                   text_style: bold
-            - height: 1fr
+            - height: 4.5mm
               margin:
                 top: 2.5mm
               table:
-                <<: *month_cal
+                fill: weekdays
                 slice: ":, 0:4"
-            - height: 5mm
-              text: "MONTHLY NOTES"
-              x_align: 0
-              y_align: 0.6
-              font_size: 5.8
-              text_style: bold
-              text_color: muted
-            - height: 32mm
-              pattern: dot
-              border: thin
+                chars: 3
+                font_size: 6
+                text_style: bold
+                text_color: muted
+            - height: 1fr
+              table:
+                fill: month_matrix
+                slice: ":, 0:4"
+                day_cell: *month_day_cell
+            - *monthly_notes
         right:
           rows:
             - height: 9mm
@@ -379,22 +393,22 @@ pages:
                   font_size: 6
                   text_color: accent
                   link_to: weeks
-            - height: 1fr
+            - height: 4.5mm
               margin:
                 top: 2.5mm
               table:
-                <<: *month_cal
+                fill: weekdays
                 slice: ":, 4:7"
-            - height: 5mm
-              text: "MONTHLY NOTES"
-              x_align: 0
-              y_align: 0.6
-              font_size: 5.8
-              text_style: bold
-              text_color: muted
-            - height: 32mm
-              pattern: dot
-              border: thin
+                chars: 3
+                font_size: 6
+                text_style: bold
+                text_color: muted
+            - height: 1fr
+              table:
+                fill: month_matrix
+                slice: ":, 4:7"
+                day_cell: *month_day_cell
+            - *monthly_notes
 
       - repeat: weekly
         name: "W{{week_num}} ({{week_range}})"

@@ -264,26 +264,36 @@ pages:
               border: thin
               children:
                 - table:
-                    fill: month_matrix
                     width: 32mm
                     height: 24mm
                     x_align: 1
                     y_align: 0
                     margin: 2mm
                     bg_color: "#FFFFFF"
-                    title_row:
-                      height: 3.2mm
-                      font_size: 5.8
-                      text_style: bold
-                    weekday_header:
-                      height: 2.5mm
-                      font_size: 4.3
-                      chars: 2
-                    day_cell:
-                      highlight_week: true
-                      texts:
-                        - text: "{{day}}"
-                          badge: true
-                          x_align: 0.5
-                          y_align: 0.5
-                          font_size: 4.9
+                    rows:
+                      - height: 3.2mm
+                        border:
+                          bottom: thin
+                        text: "{{month_short}} {{year}}"
+                        link_to: month
+                        x_align: 0
+                        y_align: 0.5
+                        font_size: 5.8
+                        text_style: bold
+                      - height: 2.5mm
+                        table:
+                          fill: weekdays
+                          chars: 2
+                          font_size: 4.3
+                          text_color: muted
+                      - height: 1fr
+                        table:
+                          fill: month_matrix
+                          day_cell:
+                            highlight_week: true
+                            texts:
+                              - text: "{{day}}"
+                                badge: true
+                                x_align: 0.5
+                                y_align: 0.5
+                                font_size: 4.9

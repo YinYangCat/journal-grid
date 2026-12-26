@@ -531,29 +531,63 @@ function emptyCell(overrides: Partial<ResolvedCell> = {}): ResolvedCell {
   };
 }
 
-// ---- Unified 2D Month Matrix Generator (replaces both mini_calendar & month_calendar) ----
+// ---- Pure Calendar Data Fillers (weekdays, month_matrix, months, calendar_legend) ----
+
+function buildWeekdaysTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
+  const { config } = ctx;
+  const th = config.theme;
+  const { colStart, colEnd } = parseMatrixSlice(tbl.slice, "table.slice");
+  const colCount = colEnd - colStart;
+  const chars = tbl.chars ?? 3;
+  const order = weekdayOrder(config.calendar.week_start);
+  const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, chars));
+  const base = defaultStyle(config);
+  const f = expandTextStyle(tbl.text_style, tbl.font_weight, tbl.font_style);
+  const border = tbl.border ? resolveBorderConfig(tbl.border, "table.border", NO_BORDER, th) : NO_BORDER;
+
+  const row: ResolvedCell[] = Array.from({ length: colCount }, (_, i) =>
+    emptyCell({
+      border,
+      children: [
+        makeText(headers[colStart + i] ?? "", base, {
+          x_align: tbl.x_align ?? 0.5,
+          y_align: tbl.y_align ?? 0.5,
+          font_size: tbl.font_size ?? 6,
+          font_weight: f.font_weight ?? "regular",
+          font_style: f.font_style ?? "normal",
+          text_color: resolveColor(tbl.text_color, th, "table.text_color") ?? th.muted,
+        }),
+      ],
+    }),
+  );
+
+  return {
+    kind: "table",
+    width: parseDim(tbl.width, "table.width"),
+    height: parseDim(tbl.height, "table.height"),
+    x_align: tbl.x_align ?? 0.5,
+    y_align: tbl.y_align ?? 0.5,
+    margin: resolveMarginConfig(tbl.margin, "table.margin"),
+    bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
+    col_tracks: Array.from({ length: colCount }, () => ({ value: 1, unit: "fr" as const })),
+    row_tracks: [{ value: 1, unit: "fr" }],
+    cells: [row],
+  };
+}
 
 function buildMonthMatrixTable(
   year: number,
   month: number,
   tbl: TableConfig,
   ctx: BuildContext,
-  opts: {
-    compactDefault?: boolean;
-    highlightIsos?: Set<string>;
-    overrideMargin?: ResolvedMargin;
-  } = {},
+  highlightIsos?: Set<string>,
 ): ResolvedTable {
   const { config, eventMap } = ctx;
   const th = config.theme;
-  const compact = opts.compactDefault ?? false;
   const { rowStart, rowEnd, colStart, colEnd } = parseMatrixSlice(tbl.slice, "table.slice");
   const colCount = colEnd - colStart;
 
   const order = weekdayOrder(config.calendar.week_start);
-  const chars = tbl.weekday_header?.chars ?? (compact ? 2 : 3);
-  const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, chars));
-
   const totalDays = daysInMonth(year, month);
   const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const leadingBlanks = order.indexOf(firstDow);
@@ -568,124 +602,26 @@ function buildMonthMatrixTable(
   while (dayCells.length < 42) dayCells.push(null);
 
   const base = defaultStyle(config);
-  const rowTracks: TrackSpec[] = [];
-  const rows: ResolvedCell[][] = [];
-
-  // Optional title row ("Jan 2027" spanning all sliced columns, linked to month anchor)
-  const titleCfg = tbl.title_row;
-  if (titleCfg || compact) {
-    const titleH = titleCfg?.height ? parseLengthMm(titleCfg.height, "title_row.height") : (compact ? 3.4 : 4.0);
-    const titleFs = titleCfg?.font_size ?? (compact ? 5.8 : 7.0);
-    const titleStr = `${config.calendar.month_short_names[month - 1]} ${year}`;
-    const titleBorder = titleCfg?.border
-      ? resolveBorderConfig(titleCfg.border, "title_row.border", NO_BORDER, th)
-      : { top: { ...NO_BORDER_EDGE }, right: { ...NO_BORDER_EDGE }, bottom: { ...THIN_BORDER_EDGE }, left: { ...NO_BORDER_EDGE } };
-    const tf = expandTextStyle(titleCfg?.text_style, titleCfg?.font_weight, titleCfg?.font_style);
-
-    rowTracks.push({ value: titleH, unit: "mm" });
-    rows.push([
-      emptyCell({
-        col_span: colCount,
-        bg_color: resolveColor(titleCfg?.bg_color, th, "title_row.bg_color") ?? null,
-        border: titleBorder,
-        children: [
-          makeText(titleStr, base, {
-            x_align: titleCfg?.x_align ?? 0,
-            y_align: titleCfg?.y_align ?? 0.5,
-            font_size: titleFs,
-            font_weight: tf.font_weight ?? "bold",
-            font_style: tf.font_style ?? "normal",
-            text_color: resolveColor(titleCfg?.text_color, th, "title_row.text_color") ?? th.ink,
-            link_anchor: monthAnchor(year, month),
-          }),
-        ],
-      }),
-    ]);
-  }
-
-  // Weekday header row (Mon..Sun or Mo..Su)
-  const whCfg = tbl.weekday_header;
-  const whH = whCfg?.height ? parseLengthMm(whCfg.height, "weekday_header.height") : (compact ? 2.6 : 4.5);
-  const whFs = whCfg?.font_size ?? (compact ? 4.3 : 6.0);
-  const wf = expandTextStyle(whCfg?.text_style, whCfg?.font_weight, whCfg?.font_style);
-  const whColor = resolveColor(whCfg?.text_color, th, "weekday_header.text_color") ?? th.muted;
-  const whBorder = whCfg?.border ? resolveBorderConfig(whCfg.border, "weekday_header.border", NO_BORDER, th) : NO_BORDER;
-
-  rowTracks.push({ value: whH, unit: "mm" });
-  rows.push(
-    Array.from({ length: colCount }, (_, i) =>
-      emptyCell({
-        border: whBorder,
-        children: [
-          makeText(headers[colStart + i] ?? "", base, {
-            x_align: whCfg?.x_align ?? 0.5,
-            y_align: whCfg?.y_align ?? 0.5,
-            font_size: whFs,
-            font_weight: wf.font_weight ?? (compact ? "regular" : "bold"),
-            font_style: wf.font_style ?? "normal",
-            text_color: whColor,
-          }),
-        ],
-      }),
-    ),
-  );
-
-  // Day matrix rows (sliced by rowStart..rowEnd × colStart..colEnd)
   const dc = tbl.day_cell;
   const defaultDayBorder: ResolvedBorder = dc?.border
     ? resolveBorderConfig(dc.border, "day_cell.border", NO_BORDER, th)
-    : compact
-      ? NO_BORDER
-      : {
-          top: { ...THIN_BORDER_EDGE },
-          right: { ...THIN_BORDER_EDGE },
-          bottom: { ...THIN_BORDER_EDGE },
-          left: { ...THIN_BORDER_EDGE },
-        };
-  const shadeWeekends = dc?.shade_weekends ?? !compact;
-  const highlightWeek = dc?.highlight_week ?? Boolean(opts.highlightIsos);
+    : NO_BORDER;
+  const shadeWeekends = dc?.shade_weekends ?? false;
+  const highlightWeek = dc?.highlight_week ?? false;
 
-  // Default cell template when user didn't pass custom `day_cell.texts` / `text` / `children`
   const hasCustomDayContent =
     dc !== undefined &&
     (dc.text !== undefined || dc.texts !== undefined || dc.children !== undefined || dc.shape !== undefined);
 
-  const defaultDayCfg: CellConfig = hasCustomDayContent
+  const dayCfg: CellConfig = hasCustomDayContent
     ? dc!
-    : compact
-      ? {
-          ...(dc ?? {}),
-          texts: [
-            {
-              text: "{{day}}",
-              badge: true,
-              x_align: 0.5,
-              y_align: 0.5,
-              font_size: 4.9,
-            },
-          ],
-        }
-      : {
-          ...(dc ?? {}),
-          texts: [
-            {
-              text: "{{day}}",
-              badge: true,
-              x_align: 0,
-              y_align: 0,
-              margin: "0.7mm",
-              font_size: 6.5,
-              text_style: "bold",
-            },
-            {
-              text: "{{events}}",
-              x_align: 0,
-              y_align: 0.45,
-              margin: "0.7mm",
-              font_size: 4.5,
-            },
-          ],
-        };
+    : {
+        ...(dc ?? {}),
+        texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 5.5 }],
+      };
+
+  const rowTracks: TrackSpec[] = [];
+  const rows: ResolvedCell[][] = [];
 
   for (let w = rowStart; w < rowEnd; w++) {
     rowTracks.push({ value: 1, unit: "fr" });
@@ -696,7 +632,7 @@ function buildMonthMatrixTable(
         row.push(emptyCell({ border: defaultDayBorder }));
         continue;
       }
-      const inWeek = highlightWeek && (opts.highlightIsos?.has(d.iso) ?? false);
+      const inWeek = highlightWeek && (highlightIsos?.has(d.iso) ?? false);
       const cellBg =
         inWeek && d.badge_colors.length === 0
           ? th.weekend_tint
@@ -708,8 +644,7 @@ function buildMonthMatrixTable(
         bg_color: cellBg,
         font_weight: inWeek || d.badge_colors.length > 0 ? "bold" : "regular",
       });
-      const cell = buildCellFromConfig(defaultDayCfg, cellStyle, defaultDayBorder, cellCtx);
-      row.push(cell);
+      row.push(buildCellFromConfig(dayCfg, cellStyle, defaultDayBorder, cellCtx));
     }
     rows.push(row);
   }
@@ -720,7 +655,7 @@ function buildMonthMatrixTable(
     height: parseDim(tbl.height, "table.height"),
     x_align: tbl.x_align ?? 0.5,
     y_align: tbl.y_align ?? 0.5,
-    margin: opts.overrideMargin ?? resolveMarginConfig(tbl.margin, "table.margin"),
+    margin: resolveMarginConfig(tbl.margin, "table.margin"),
     bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
     col_tracks: Array.from({ length: colCount }, () => ({ value: 1, unit: "fr" as const })),
     row_tracks: rowTracks,
@@ -734,6 +669,35 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
   const compact = cols >= 3;
   const gutterMm = compact ? 1.0 : 1.2;
 
+  const defaultMonthCell: CellConfig = tbl.month_cell ?? {
+    rows: [
+      {
+        height: compact ? "3.2mm" : "3.6mm",
+        border: { bottom: "thin" },
+        text: "{{month_short}} {{year}}",
+        link_to: "month",
+        x_align: 0,
+        y_align: 0.5,
+        font_size: compact ? 5.8 : 7.0,
+        text_style: "bold",
+      },
+      {
+        height: compact ? "2.5mm" : "2.7mm",
+        table: { fill: "weekdays", chars: 2, font_size: compact ? 4.3 : 5.1, text_color: "muted" },
+      },
+      {
+        height: "1fr",
+        table: {
+          fill: "month_matrix",
+          day_cell: {
+            texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: compact ? 4.9 : 5.8 }],
+          },
+        },
+      },
+    ],
+  };
+
+  const base = defaultStyle(ctx.config);
   const rowTracks: TrackSpec[] = Array.from({ length: rowCount }, () => ({ value: 1, unit: "fr" as const }));
   const cells: ResolvedCell[][] = [];
 
@@ -746,29 +710,20 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
         row.push(emptyCell());
         continue;
       }
-      const mini = buildMonthMatrixTable(
-        m.year,
-        m.month,
-        {
-          slice: tbl.slice,
-          title_row: tbl.title_row ?? { height: compact ? "3.2mm" : "3.6mm", font_size: compact ? 5.8 : 7.0, text_style: "bold" },
-          weekday_header: tbl.weekday_header ?? { height: compact ? "2.5mm" : "2.7mm", font_size: compact ? 4.3 : 5.1, chars: 2 },
-          day_cell: tbl.day_cell ?? {
-            texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: compact ? 4.9 : 5.8 }],
-          },
-        },
-        ctx,
-        {
-          compactDefault: true,
-          overrideMargin: {
-            top: r === 0 ? 0 : gutterMm,
-            bottom: r === rowCount - 1 ? 0 : gutterMm,
-            left: c === 0 ? 0 : gutterMm,
-            right: c === cols - 1 ? 0 : gutterMm,
-          },
-        },
+      const mCtx: BuildContext = { ...ctx, month: m };
+      const cellMargin: ResolvedMargin = {
+        top: r === 0 ? 0 : gutterMm,
+        bottom: r === rowCount - 1 ? 0 : gutterMm,
+        left: c === 0 ? 0 : gutterMm,
+        right: c === cols - 1 ? 0 : gutterMm,
+      };
+      const built = buildCellFromConfig(
+        { ...defaultMonthCell, margin: cellMargin },
+        base,
+        NO_BORDER,
+        mCtx,
       );
-      row.push(emptyCell({ children: [mini] }));
+      row.push(built);
     }
     cells.push(row);
   }
@@ -1259,7 +1214,7 @@ function buildCellFromConfig(
   const children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable> = [];
 
   if (cfg.text !== undefined) {
-    children.push(...buildTextItems({ text: cfg.text }, style, ctx));
+    children.push(...buildTextItems({ text: cfg.text, link_to: cfg.link_to }, style, ctx));
   }
   if (cfg.texts) {
     for (const t of cfg.texts) {
@@ -1289,9 +1244,9 @@ function buildCellFromConfig(
           rows: cfg.rows,
           columns: cfg.columns,
           slice: cfg.slice,
-          title_row: cfg.title_row,
-          weekday_header: cfg.weekday_header,
+          chars: cfg.chars,
           day_cell: cfg.day_cell,
+          month_cell: cfg.month_cell,
           margin: cfg.margin,
         },
         style,
@@ -1332,17 +1287,14 @@ function buildTable(
   const th = ctx.config.theme;
 
   if (tbl.fill === "months") return buildMonthsTable(tbl, ctx);
+  if (tbl.fill === "weekdays") return buildWeekdaysTable(tbl, ctx);
   if (tbl.fill === "calendar_legend") return buildCalendarLegendTable(tbl, ctx);
   if (tbl.fill === "month_matrix") {
     const wk = ctx.week;
     const mid = wk?.days[3];
     const m = ctx.month ?? (mid ? { year: mid.year, month: mid.month } : { year: ctx.config.calendar.year, month: 1 });
     const hl = wk ? new Set(wk.days.map((d) => d.iso)) : undefined;
-    const isMini = tbl.title_row !== undefined || tbl.day_cell?.highlight_week === true;
-    return buildMonthMatrixTable(m.year, m.month, tbl, ctx, {
-      compactDefault: isMini,
-      highlightIsos: hl,
-    });
+    return buildMonthMatrixTable(m.year, m.month, tbl, ctx, hl);
   }
 
   const tf = expandTextStyle(tbl.text_style, tbl.font_weight, tbl.font_style);
