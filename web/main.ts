@@ -1,4 +1,6 @@
+import { indentWithTab } from "@codemirror/commands";
 import { yaml } from "@codemirror/lang-yaml";
+import { indentUnit } from "@codemirror/language";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
@@ -10,7 +12,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v2";
+const STORAGE_KEY = "journalgen:yaml:v3";
 const PRESETS: Record<string, string> = {
   pilot: pilotPresetYaml,
   full: fullPresetYaml,
@@ -354,8 +356,10 @@ const editor = new EditorView({
   extensions: [
     basicSetup,
     yaml(),
+    indentUnit.of("  "),
     oneDark,
     keymap.of([
+      indentWithTab,
       {
         key: "Mod-Enter",
         run: () => {

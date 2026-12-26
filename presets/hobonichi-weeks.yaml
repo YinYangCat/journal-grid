@@ -47,8 +47,14 @@ pages:
             link_to: overview
             next_link: weeks
           - block: habit_month
-            habits: [Sleep 7h+, Exercise, Deep Work, Read 20m, Journal]
-            blank_cols: 3
+            habits:
+              - name: Sleep (hrs)
+                width: 2
+              - Exercise
+              - Deep Work
+              - Read 20m
+              - Journal
+            blank_cols: 2
             size: 1fr
         right:
           - block: header
