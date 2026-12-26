@@ -170,17 +170,25 @@
 }
 
 // Single recursive renderer for Cell, Table, and TextItem.
-#let render-node(kind, node, w, h, th, links) = {
-  if kind == "cell" {
-    box(width: w, height: h, clip: true, {
-      if node.bg_color != none {
-        place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
+#let render-cell-bg(node, w, h, th) = {
+  box(width: w, height: h, clip: true, {
+    if node.bg_color != none {
+      place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
+    }
+    if node.pattern != none and node.pattern != "blank" {
+      let pat = draw-pattern(spacing-mm: node.spacing_mm, style: node.pattern, th: th)
+      if pat != none {
+        place(top + left, rect(width: w, height: h, fill: pat, stroke: none))
       }
-      if node.pattern != none and node.pattern != "blank" {
-        let pat = draw-pattern(spacing-mm: node.spacing_mm, style: node.pattern, th: th)
-        if pat != none {
-          place(top + left, rect(width: w, height: h, fill: pat, stroke: none))
-        }
+    }
+  })
+}
+
+#let render-node(kind, node, w, h, th, links, draw-bg: true) = {
+  if kind == "cell" {
+    box(width: w, height: h, {
+      if draw-bg {
+        place(top + left, render-cell-bg(node, w, h, th))
       }
       for ch in node.children {
         if ch.kind == "text" {
@@ -197,7 +205,8 @@
             let sz = measure(body)
             let dx = ml + ch.x_align * (iw - sz.width)
             let dy = mt + ch.y_align * (ih - sz.height)
-            place(top + left, dx: dx, dy: dy, body)
+            // Keep unconstrained single-line width so text overflows cleanly into adjacent cells instead of wrapping/clipping.
+            place(top + left, dx: dx, dy: dy, box(width: sz.width + 0.5pt, body))
           }
         } else if ch.kind == "table" {
           let m = ch.margin
@@ -243,9 +252,13 @@
       if node.bg_color != none {
         place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
       }
-      // Pass 1: cell contents & backgrounds
+      // Pass 1a: all cell backgrounds & patterns first (so overflowing text is never hidden by adjacent cell fills)
       for p in placements {
-        place(top + left, dx: p.x, dy: p.y, render-node("cell", p.cell, p.w, p.h, th, links))
+        place(top + left, dx: p.x, dy: p.y, render-cell-bg(p.cell, p.w, p.h, th))
+      }
+      // Pass 1b: all cell contents & nested tables
+      for p in placements {
+        place(top + left, dx: p.x, dy: p.y, render-node("cell", p.cell, p.w, p.h, th, links, draw-bg: false))
       }
       // Pass 2: thin & dotted borders
       for p in placements {
