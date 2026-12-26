@@ -1,5 +1,5 @@
 # 1-Month Pilot — Block-Grid Journal Blueprint
-# Every page is a vertical list of blocks. Use `row: true` to split horizontally.
+# Every page is a list of blocks (`table`, `grid`, `checklist`, `week_days`, etc.).
 # Sizes use `mm` (fixed) or `fr` (share of leftover space). Press Ctrl+Enter to render.
 
 calendar:
@@ -49,16 +49,23 @@ pages:
             title: "{{month_name}} {{year}}"
             link_to: overview
             next_link: weeks
-          - block: habit_month
-            habits:
-              - name: Sleep (hrs)
-                width: 2
-              - Exercise
-              - Deep Work
-              - Read 20m
-              - Journal
-            blank_cols: 2
+          - block: table
+            rows: days_of_month # tag: auto-fills 1..31 + weekend shading
             size: 1fr
+            columns:
+              - group: Good Habits
+                items:
+                  - name: Sleep
+                    width: 2    # wide enough -> horizontal label automatically!
+                  - Exercise
+                  - Deep Work
+                  - Read
+              - spacer: 2mm     # clean visual gap between sections
+              - group: Bad Habits
+                items:
+                  - Late Night
+                  - Junk Food
+                  - Scroll
         right:
           - block: header
             title: "{{month_name}} Focus"
@@ -115,9 +122,6 @@ pages:
           - block: header
             title: Notes & Tasks
             link_to: overview
-          - block: habit_week
-            habits: [Water, Stretch, Read]
-            size: 24mm
           - block: grid
             style: square
             size: 1fr

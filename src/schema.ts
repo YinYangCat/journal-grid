@@ -9,8 +9,7 @@ export type BlockType =
   | "header"
   | "yearly_grid"
   | "month_grid"
-  | "habit_month"
-  | "habit_week"
+  | "table"
   | "week_days"
   | "mini_calendar"
   | "checklist"
@@ -64,7 +63,31 @@ export interface CalendarConfig {
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
 }
 
-export type HabitColumnConfig = string | { name: string; width?: number };
+export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
+export type TableRowsConfig = "days_of_month" | "days_of_week" | string[] | number;
+
+export interface TableColumnLeafConfig {
+  name: string;
+  width?: number;
+  label?: TableLabelOrientation;
+}
+
+export interface TableColumnGroupConfig {
+  group: string;
+  items: Array<string | TableColumnLeafConfig>;
+}
+
+export interface TableColumnSpacerConfig {
+  spacer: string | boolean; // e.g. "2mm" or true (default 2mm)
+}
+
+export type TableColumnEntryConfig =
+  | string
+  | TableColumnLeafConfig
+  | TableColumnGroupConfig
+  | TableColumnSpacerConfig;
+
+export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[];
 
 export interface LeafBlockConfig {
   block: BlockType;
@@ -77,11 +100,12 @@ export interface LeafBlockConfig {
   show_meta?: boolean; // for cover footer (date range & paper specs)
   link_to?: "overview" | "month" | "weeks";
   next_link?: "weeks";
-  columns?: number;
+  columns?: number | TableColumnsConfig;
+  rows?: number | TableRowsConfig;
+  row_label?: string; // header text for left label column (default "DAY" for calendar rows)
+  row_label_width?: string; // e.g. "11mm"
+  header_height?: string; // e.g. "18mm"
   half?: "left" | "right" | "full"; // for month_grid
-  habits?: HabitColumnConfig[];
-  blank_cols?: number;
-  rows?: number; // for checklist
   style?: GridStyle; // for grid
   spacing_mm?: number; // for grid
   pitch_mm?: number; // legacy alias for spacing_mm
@@ -215,8 +239,7 @@ export const BLOCK_SCOPE: Record<BlockType, BlockScope> = {
   header: "any",
   yearly_grid: "any",
   month_grid: "monthly",
-  habit_month: "monthly",
-  habit_week: "weekly",
+  table: "any",
   week_days: "weekly",
   mini_calendar: "weekly",
   checklist: "any",
@@ -433,33 +456,101 @@ function validateNodeList(
     if (blockType === "checklist" && raw.rows !== undefined) {
       assertPositiveNumber(raw.rows, `${nodeField}.rows`);
     }
-    if (blockType === "habit_month" || blockType === "habit_week") {
-      if (raw.habits !== undefined) {
-        if (!Array.isArray(raw.habits)) {
-          throw new Error(`Invalid config: "${nodeField}.habits" must be an array.`);
-        }
-        for (let h = 0; h < raw.habits.length; h++) {
-          const entry = raw.habits[h] as unknown;
-          if (typeof entry === "string") continue;
-          if (blockType === "habit_month" && entry && typeof entry === "object") {
-            const obj = entry as Record<string, unknown>;
-            if (typeof obj.name !== "string") {
-              throw new Error(`Invalid config: "${nodeField}.habits[${h}].name" must be a string.`);
-            }
-            if (obj.width !== undefined) {
-              const w = assertPositiveNumber(obj.width, `${nodeField}.habits[${h}].width`);
-              if (!Number.isInteger(w) || w > 6) {
-                throw new Error(
-                  `Invalid config: "${nodeField}.habits[${h}].width" must be an integer 1..6.`,
-                );
-              }
-            }
-            continue;
-          }
+    if (blockType === "table") {
+      const r = raw.rows;
+      if (r === "days_of_month") {
+        if (!scopeAllows(scope, "monthly")) {
           throw new Error(
-            `Invalid config: "${nodeField}.habits[${h}]" must be a string${blockType === "habit_month" ? ' or { name, width }' : ""}.`,
+            `Invalid config: "${nodeField}.rows" = "days_of_month" requires a "monthly" repeat loop.`,
           );
         }
+      } else if (r === "days_of_week") {
+        if (!scopeAllows(scope, "weekly")) {
+          throw new Error(
+            `Invalid config: "${nodeField}.rows" = "days_of_week" requires a "weekly" repeat loop.`,
+          );
+        }
+      } else if (typeof r === "number") {
+        assertPositiveNumber(r, `${nodeField}.rows`);
+      } else if (Array.isArray(r)) {
+        if (r.length === 0 || !r.every((x) => typeof x === "string")) {
+          throw new Error(`Invalid config: "${nodeField}.rows" array must contain non-empty strings.`);
+        }
+      } else {
+        throw new Error(
+          `Invalid config: "${nodeField}.rows" must be "days_of_month", "days_of_week", a positive number, or a list of row labels.`,
+        );
+      }
+
+      const c = raw.columns;
+      if (c === "days_of_week") {
+        if (!scopeAllows(scope, "weekly")) {
+          throw new Error(
+            `Invalid config: "${nodeField}.columns" = "days_of_week" requires a "weekly" repeat loop.`,
+          );
+        }
+      } else if (Array.isArray(c) && c.length > 0) {
+        const validateLeafCol = (entry: unknown, cf: string): void => {
+          if (typeof entry === "string") return;
+          if (!entry || typeof entry !== "object") {
+            throw new Error(`Invalid config: "${cf}" must be a string or { name, width, label }.`);
+          }
+          const obj = entry as Record<string, unknown>;
+          if (typeof obj.name !== "string") {
+            throw new Error(`Invalid config: "${cf}.name" must be a string.`);
+          }
+          if (obj.width !== undefined) {
+            const w = assertPositiveNumber(obj.width, `${cf}.width`);
+            if (!Number.isInteger(w) || w > 6) {
+              throw new Error(`Invalid config: "${cf}.width" must be an integer 1..6.`);
+            }
+          }
+          if (
+            obj.label !== undefined &&
+            obj.label !== "auto" &&
+            obj.label !== "horizontal" &&
+            obj.label !== "vertical"
+          ) {
+            throw new Error(`Invalid config: "${cf}.label" must be "auto", "horizontal", or "vertical".`);
+          }
+        };
+
+        for (let ci = 0; ci < c.length; ci++) {
+          const entry = c[ci] as Record<string, unknown> | string | null;
+          const cf = `${nodeField}.columns[${ci}]`;
+          if (typeof entry === "string") continue;
+          if (!entry || typeof entry !== "object") {
+            throw new Error(`Invalid config: "${cf}" must be a string, column object, group, or spacer.`);
+          }
+          if ("spacer" in entry) {
+            if (typeof entry.spacer === "string") {
+              parseGapMm(entry.spacer, `${cf}.spacer`);
+            } else if (typeof entry.spacer !== "boolean") {
+              throw new Error(`Invalid config: "${cf}.spacer" must be true or "<number>mm".`);
+            }
+          } else if ("group" in entry) {
+            if (typeof entry.group !== "string") {
+              throw new Error(`Invalid config: "${cf}.group" must be a string.`);
+            }
+            if (!Array.isArray(entry.items) || entry.items.length === 0) {
+              throw new Error(`Invalid config: "${cf}.items" must be a non-empty array.`);
+            }
+            entry.items.forEach((it, ii) => validateLeafCol(it, `${cf}.items[${ii}]`));
+          } else {
+            validateLeafCol(entry, cf);
+          }
+        }
+      } else {
+        throw new Error(
+          `Invalid config: "${nodeField}.columns" must be "days_of_week" or a non-empty array of columns/groups/spacers.`,
+        );
+      }
+
+      if (raw.row_label_width !== undefined) {
+        parseGapMm(String(raw.row_label_width), `${nodeField}.row_label_width`);
+      }
+      if (raw.header_height !== undefined) {
+        parseGapMm(String(raw.header_height), `${nodeField}.header_height`);
       }
     }
   }
@@ -593,10 +684,25 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
               next_link: "weeks",
             },
             {
-              block: "habit_month",
-              habits: ["Sleep 7h+", "Exercise", "Deep Work", "Read 20m", "Journal"],
-              blank_cols: 3,
+              block: "table",
+              rows: "days_of_month",
               size: "1fr",
+              columns: [
+                {
+                  group: "Good Habits",
+                  items: [
+                    { name: "Sleep", width: 2 },
+                    "Exercise",
+                    "Deep Work",
+                    "Read",
+                  ],
+                },
+                { spacer: "2mm" },
+                {
+                  group: "Bad Habits",
+                  items: ["Late Night", "Junk Food", "Scroll"],
+                },
+              ],
             },
           ],
           right: [

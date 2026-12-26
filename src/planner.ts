@@ -9,6 +9,10 @@ import {
   type ParsedSize,
   parseGapMm,
   parseSize,
+  type TableColumnEntryConfig,
+  type TableColumnsConfig,
+  type TableLabelOrientation,
+  type TableRowsConfig,
   type WeekStart,
 } from "./schema.js";
 
@@ -45,6 +49,31 @@ export interface MiniCalendarMonth {
   weeks: MiniCalendarCell[][];
 }
 
+export interface ResolvedTableRow {
+  label: string;
+  sublabel: string;
+  tone: "normal" | "saturday" | "sunday";
+  shaded: boolean;
+}
+
+export type ResolvedTableColumn =
+  | {
+      kind: "col";
+      name: string;
+      width: number;
+      label: TableLabelOrientation;
+      tone: "normal" | "saturday" | "sunday";
+    }
+  | {
+      kind: "spacer";
+      width_mm: number;
+    };
+
+export interface ResolvedTableGroup {
+  name: string;
+  start_index: number;
+  span: number;
+}
 export interface PlannedWeek {
   id: string;
   iso_week: number;
@@ -97,16 +126,14 @@ export type ResolvedNode =
       half: "left" | "right" | "full";
     }
   | {
-      kind: "habit_month";
+      kind: "table";
       size: ParsedSize;
-      days: PlannedDay[];
-      columns: Array<{ name: string; width: number }>;
-    }
-  | {
-      kind: "habit_week";
-      size: ParsedSize;
-      days: PlannedDay[];
-      habits: string[];
+      row_label: string;
+      row_label_width_mm: number;
+      header_height_mm: number | null;
+      rows: ResolvedTableRow[];
+      columns: ResolvedTableColumn[];
+      groups: ResolvedTableGroup[];
     }
   | {
       kind: "week_days";
@@ -453,7 +480,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       return {
         kind: "yearly_grid",
         size,
-        columns: b.columns ?? 3,
+        columns: typeof b.columns === "number" ? b.columns : 3,
         months: ctx.months.map(({ year, month }) => buildMiniCalendar(year, month, ctx.config)),
       };
     }
@@ -467,37 +494,123 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         half: b.half ?? "full",
       };
     }
-    case "habit_month": {
-      const y = ctx.month!.year;
-      const m = ctx.month!.month;
-      const total = daysInMonth(y, m);
-      const days: PlannedDay[] = [];
-      for (let d = 1; d <= total; d++) {
-        days.push(makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, startIso, endIso));
+    case "table": {
+      const rowsSpec = b.rows as TableRowsConfig;
+      const colsSpec = b.columns as TableColumnsConfig;
+
+      const resolvedRows: ResolvedTableRow[] = [];
+      let defaultRowLabel = "";
+      let defaultRowLabelWidth = 0;
+
+      if (rowsSpec === "days_of_month") {
+        const y = ctx.month!.year;
+        const m = ctx.month!.month;
+        const total = daysInMonth(y, m);
+        defaultRowLabel = "DAY";
+        defaultRowLabelWidth = 11;
+        for (let d = 1; d <= total; d++) {
+          const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, startIso, endIso);
+          resolvedRows.push({
+            label: String(day.day),
+            sublabel: day.day_short.slice(0, 2),
+            tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
+            shaded: day.is_weekend,
+          });
+        }
+      } else if (rowsSpec === "days_of_week") {
+        defaultRowLabel = "DAY";
+        defaultRowLabelWidth = 11;
+        for (const day of ctx.week!.days) {
+          resolvedRows.push({
+            label: String(day.day),
+            sublabel: day.day_short.slice(0, 2),
+            tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
+            shaded: day.is_weekend,
+          });
+        }
+      } else if (typeof rowsSpec === "number") {
+        const count = Math.max(1, Math.floor(rowsSpec));
+        for (let i = 0; i < count; i++) {
+          resolvedRows.push({ label: "", sublabel: "", tone: "normal", shaded: false });
+        }
+      } else {
+        defaultRowLabel = "ITEM";
+        defaultRowLabelWidth = 22;
+        for (const lbl of rowsSpec) {
+          resolvedRows.push({ label: lbl, sublabel: "", tone: "normal", shaded: false });
+        }
       }
-      const columns: Array<{ name: string; width: number }> = (b.habits ?? []).map((h) =>
-        typeof h === "string" ? { name: h, width: 1 } : { name: h.name, width: h.width ?? 1 },
-      );
-      const blanks = b.blank_cols ?? 3;
-      for (let i = 0; i < blanks; i++) {
-        columns.push({ name: "", width: 1 });
+
+      const resolvedCols: ResolvedTableColumn[] = [];
+      const resolvedGroups: ResolvedTableGroup[] = [];
+
+      if (colsSpec === "days_of_week") {
+        for (const day of ctx.week!.days) {
+          resolvedCols.push({
+            kind: "col",
+            name: day.day_short.slice(0, 1),
+            width: 1,
+            label: "horizontal",
+            tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
+          });
+        }
+      } else {
+        const pushLeaf = (entry: string | { name: string; width?: number; label?: TableLabelOrientation }) => {
+          if (typeof entry === "string") {
+            resolvedCols.push({
+              kind: "col",
+              name: entry,
+              width: 1,
+              label: "auto",
+              tone: "normal",
+            });
+          } else {
+            resolvedCols.push({
+              kind: "col",
+              name: entry.name,
+              width: entry.width ?? 1,
+              label: entry.label ?? "auto",
+              tone: "normal",
+            });
+          }
+        };
+
+        for (const entry of colsSpec as TableColumnEntryConfig[]) {
+          if (typeof entry === "string") {
+            pushLeaf(entry);
+          } else if ("spacer" in entry) {
+            const widthMm =
+              typeof entry.spacer === "string" ? parseGapMm(entry.spacer, "spacer") : 2;
+            resolvedCols.push({ kind: "spacer", width_mm: widthMm });
+          } else if ("group" in entry) {
+            const startIndex = resolvedCols.length;
+            for (const item of entry.items) pushLeaf(item);
+            resolvedGroups.push({
+              name: entry.group,
+              start_index: startIndex,
+              span: resolvedCols.length - startIndex,
+            });
+          } else {
+            pushLeaf(entry);
+          }
+        }
       }
+
       return {
-        kind: "habit_month",
+        kind: "table",
         size,
-        days,
-        columns,
-      };
-    }
-    case "habit_week": {
-      const habits = (b.habits ?? ["Sleep", "Exercise", "Read"]).map((h) =>
-        typeof h === "string" ? h : h.name,
-      );
-      return {
-        kind: "habit_week",
-        size,
-        days: ctx.week!.days,
-        habits,
+        row_label: b.row_label ?? defaultRowLabel,
+        row_label_width_mm:
+          b.row_label_width !== undefined
+            ? parseGapMm(b.row_label_width, "row_label_width")
+            : defaultRowLabelWidth,
+        header_height_mm:
+          b.header_height !== undefined
+            ? parseGapMm(b.header_height, "header_height")
+            : null,
+        rows: resolvedRows,
+        columns: resolvedCols,
+        groups: resolvedGroups,
       };
     }
     case "week_days": {
@@ -521,7 +634,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         kind: "checklist",
         size,
         title: interpolate(b.title ?? "", ctx),
-        rows: b.rows ?? 4,
+        rows: typeof b.rows === "number" ? b.rows : 4,
       };
     }
     case "grid": {

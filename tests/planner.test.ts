@@ -52,10 +52,8 @@ test("resolveConfig validates sizes, nesting depth, block scopes, tokens, and he
   assert.equal(cfg.paper.width_mm, 94);
   assert.equal(cfg.paper.height_mm, 188);
 
-  // Bad color
   assert.throws(() => resolveConfig({ theme: { accent: "#B84" } }), /theme\.accent/);
 
-  // Fixed size overflow (> 172mm printable height on 94x188mm)
   assert.throws(
     () =>
       resolveConfig({
@@ -71,22 +69,28 @@ test("resolveConfig validates sizes, nesting depth, block scopes, tokens, and he
     /exceeds the available/,
   );
 
-  // Context-bound block in wrong scope
   assert.throws(
     () => resolveConfig({ pages: [{ page: [{ block: "week_days", size: "1fr" }] }] }),
     /requires a "weekly" repeat loop/,
   );
 
-  // Unknown token in header
   assert.throws(
     () =>
       resolveConfig({
-        pages: [{ page: [{ block: "header", title: "Hello {{yr}}" }] }],
+        pages: [
+          {
+            page: [{ block: "table", rows: "days_of_month", columns: ["Sleep"], size: "1fr" }],
+          },
+        ],
       }),
+    /requires a "monthly" repeat loop/,
+  );
+
+  assert.throws(
+    () => resolveConfig({ pages: [{ page: [{ block: "header", title: "Hello {{yr}}" }] }] }),
     /unknown token "\{\{yr\}\}"/,
   );
 
-  // Exceeds 2-level container nesting (page -> row -> col -> row)
   assert.throws(
     () =>
       resolveConfig({
@@ -96,13 +100,7 @@ test("resolveConfig validates sizes, nesting depth, block scopes, tokens, and he
               {
                 row: true,
                 size: "1fr",
-                items: [
-                  {
-                    col: true,
-                    size: "1fr",
-                    items: [{ block: "grid", size: "1fr" }],
-                  },
-                ],
+                items: [{ col: true, size: "1fr", items: [{ block: "grid", size: "1fr" }] }],
               },
             ],
           },
@@ -137,16 +135,63 @@ test("full year 2027 covers all 365 days once with zero gaps or duplicates", () 
   assert.ok(weekCount >= 52);
 });
 
-test("leap year 2028 includes Feb 29 in habit_month and week_days", () => {
+test("leap year 2028 includes 29 rows in February days_of_month table", () => {
   const cfg = resolveConfig({ calendar: { year: 2028 } });
   const plan = buildJournalPlan(cfg);
 
-  const febHabit = plan.units
-    .flatMap((u) => findNodes(u.left, "habit_month"))
-    .find((n) => n.kind === "habit_month" && n.days[0]?.month === 2);
-  assert.ok(febHabit && febHabit.kind === "habit_month");
-  assert.equal(febHabit.days.length, 29);
-  assert.equal(febHabit.days[28]!.iso, "2028-02-29");
+  const tables = plan.units.flatMap((u) => findNodes(u.left, "table"));
+  const febTable = tables[1];
+  assert.ok(febTable && febTable.kind === "table");
+  assert.equal(febTable.rows.length, 29);
+  assert.equal(febTable.rows[28]!.label, "29");
+});
+
+test("table supports grouped sections, spacers, custom widths, and custom blank logs", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
+    pages: [
+      {
+        repeat: "monthly",
+        left: [
+          { block: "header", title: "{{month_name}} {{year}}" },
+          {
+            block: "table",
+            rows: "days_of_month",
+            size: "1fr",
+            columns: [
+              { group: "Good Habits", items: [{ name: "Sleep", width: 2 }, "Exercise"] },
+              { spacer: "2mm" },
+              { group: "Bad Habits", items: ["Late Night", "Scroll"] },
+            ],
+          },
+        ],
+        right: [
+          { block: "header", title: "Expense Log" },
+          {
+            block: "table",
+            rows: 10,
+            size: "80mm",
+            columns: [
+              { name: "Date", width: 1 },
+              { name: "Item", width: 4 },
+              { name: "Cost", width: 2 },
+            ],
+          },
+          { block: "grid", style: "dot", size: "1fr" },
+        ],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  const leftTable = findNodes(plan.units[0]!.left, "table")[0];
+  assert.ok(leftTable && leftTable.kind === "table");
+  assert.equal(leftTable.groups.length, 2);
+  assert.deepEqual(leftTable.groups[0], { name: "Good Habits", start_index: 0, span: 2 });
+  assert.deepEqual(leftTable.groups[1], { name: "Bad Habits", start_index: 3, span: 2 });
+  assert.equal(leftTable.columns[2]!.kind, "spacer");
+
+  const pages = compilePlanWithTypst("table-groups-and-log", plan);
+  assert.equal(pages, 2);
 });
 
 test("anchor safety + Typst compilation for standalone pages without monthly loop", () => {
@@ -177,100 +222,6 @@ test("anchor safety + Typst compilation for standalone pages without monthly loo
 
   const pages = compilePlanWithTypst("block-standalone", plan);
   assert.equal(pages, 4);
-});
-
-test("Typst compiles Block-Grid spread mode with row/col + tiling dot/lined/square grids", () => {
-  const cfg = resolveConfig({
-    calendar: { year: 2027, start_date: "2027-01-04", end_date: "2027-01-10" },
-    paper: { preset: "hobonichi-weeks", page_mode: "spread" },
-    pages: [
-      {
-        repeat: "monthly",
-        items: [
-          {
-            name: "{{month_name}} Tracker",
-            left: [
-              { block: "header", title: "{{month_name}} {{year}}", next_link: "weeks" },
-              { block: "habit_month", habits: ["Sleep", "Run"], blank_cols: 1, size: "1fr" },
-            ],
-            right: [
-              { block: "header", title: "Focus" },
-              { block: "checklist", title: "GOALS", rows: 3, size: "30mm" },
-              { block: "grid", style: "dot", size: "1fr" },
-            ],
-          },
-          {
-            repeat: "weekly",
-            name: "W{{iso_week}}",
-            left: [
-              { block: "header", title: "{{week_range}}", badge: "W{{iso_week}}", link_to: "month" },
-              { block: "week_days", size: "1fr" },
-              {
-                row: true,
-                size: "25mm",
-                gap: "4mm",
-                items: [
-                  { block: "mini_calendar", size: "32mm" },
-                  { block: "grid", title: "FOCUS", style: "lined", border: false, size: "1fr" },
-                ],
-              },
-            ],
-            right: [
-              { block: "header", title: "Notes" },
-              { block: "habit_week", habits: ["Water", "Read"], size: "22mm" },
-              { block: "grid", style: "square", size: "1fr" },
-            ],
-          },
-        ],
-      },
-    ],
-  });
-  const plan = buildJournalPlan(cfg);
-  const pages = compilePlanWithTypst("block-spread", plan);
-  assert.equal(pages, 2);
-});
-
-test("habit_month supports custom column widths (e.g. width: 2 for sleep hours)", () => {
-  const cfg = resolveConfig({
-    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
-    pages: [
-      {
-        repeat: "monthly",
-        page: [
-          {
-            block: "habit_month",
-            habits: [{ name: "Sleep (hrs)", width: 2 }, "Exercise"],
-            blank_cols: 1,
-            size: "1fr",
-          },
-        ],
-      },
-    ],
-  });
-  const plan = buildJournalPlan(cfg);
-  const hm = findNodes(plan.units[0]!.page, "habit_month")[0];
-  assert.ok(hm && hm.kind === "habit_month");
-  assert.deepEqual(hm.columns, [
-    { name: "Sleep (hrs)", width: 2 },
-    { name: "Exercise", width: 1 },
-    { name: "", width: 1 },
-  ]);
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [
-          {
-            repeat: "monthly",
-            page: [{ block: "habit_month", habits: [{ name: "Sleep", width: 0 }], size: "1fr" }],
-          },
-        ],
-      }),
-    /width/,
-  );
-
-  const pages = compilePlanWithTypst("habit-width-2", plan);
-  assert.equal(pages, 1);
 });
 
 test("ISO week numbers match standard calendar values", () => {

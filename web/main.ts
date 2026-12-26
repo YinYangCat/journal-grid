@@ -12,7 +12,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v3";
+const STORAGE_KEY = "journalgen:yaml:v4";
 const PRESETS: Record<string, string> = {
   pilot: pilotPresetYaml,
   full: fullPresetYaml,
@@ -40,14 +40,14 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
     snippet: `- block: header\n  title: "{{month_short}} {{year}}"\n  link_to: overview\n`,
   },
   {
-    label: "habit_week",
-    title: "7-day mini habit tracker (inside weekly)",
-    snippet: `- block: habit_week\n  habits: [Water, Stretch, Read]\n  size: 24mm\n`,
+    label: "table (month)",
+    title: "Monthly tracker table with grouped sections & custom widths",
+    snippet: `- block: table\n  rows: days_of_month\n  size: 1fr\n  columns:\n    - group: Good Habits\n      items:\n        - name: Sleep\n          width: 2\n        - Exercise\n    - spacer: 2mm\n    - group: Bad Habits\n      items:\n        - Late Night\n`,
   },
   {
-    label: "habit_month",
-    title: "Days 1–31 vertical habit matrix (inside monthly)",
-    snippet: `- block: habit_month\n  habits:\n    - name: Sleep (hrs)\n      width: 2\n    - Exercise\n    - Read\n  blank_cols: 2\n  size: 1fr\n`,
+    label: "table (log)",
+    title: "Custom blank log table (works on any page)",
+    snippet: `- block: table\n  rows: 8\n  size: 48mm\n  columns:\n    - name: Date\n      width: 1\n    - name: Item\n      width: 4\n    - name: Value\n      width: 2\n`,
   },
   {
     label: "week_days",

@@ -222,82 +222,161 @@
         ).flatten(),
       )
     })
-  } else if node.kind == "habit_month" {
-    let cols = if node.columns.len() > 0 { node.columns } else { ((name: "", width: 1),) }
-    let total-units = cols.fold(0, (acc, c) => acc + c.width)
+  } else if node.kind == "table" {
+    let tone-color(tone) = {
+      if tone == "sunday" { th.accent }
+      else if tone == "saturday" { th.sat }
+      else { th.ink }
+    }
 
     box(width: 100%, height: 100%, clip: true, layout(avail => {
-      let header-h = 18mm
-      let body-h = calc.max(10mm, avail.height - header-h)
-      let row-h = body-h / calc.max(1, node.days.len())
-      let date-col-w = 11mm
-      let unit-w = (avail.width - date-col-w) / calc.max(1, total-units)
+      let label-w = node.row_label_width_mm * 1mm
+      let spacer-sum = node.columns.fold(0mm, (acc, c) => acc + (if c.kind == "spacer" { c.width_mm * 1mm } else { 0mm }))
+      let total-units = node.columns.fold(0, (acc, c) => acc + (if c.kind == "col" { c.width } else { 0 }))
+      let unit-w = calc.max(1mm, (avail.width - label-w - spacer-sum) / calc.max(1, total-units))
 
-      // Precompute x-offset and width for each habit column
-      let col-spans = ()
-      let cursor-x = date-col-w
-      for c in cols {
-        let cw = c.width * unit-w
-        col-spans.push((x: cursor-x, w: cw, name: c.name))
-        cursor-x += cw
+      // Precompute x-offset, width, and label orientation for every column/spacer
+      let spans = ()
+      let cursor-x = label-w
+      let has-vertical = false
+      for c in node.columns {
+        if c.kind == "spacer" {
+          let sw = c.width_mm * 1mm
+          spans.push((kind: "spacer", x: cursor-x, w: sw))
+          cursor-x += sw
+        } else {
+          let cw = c.width * unit-w
+          let is-horiz = c.label == "horizontal" or (c.label == "auto" and (cw >= 13mm or c.name.len() <= 2))
+          if not is-horiz and c.name != "" { has-vertical = true }
+          spans.push((
+            kind: "col",
+            x: cursor-x,
+            w: cw,
+            name: c.name,
+            horiz: is-horiz,
+            tone: c.tone,
+          ))
+          cursor-x += cw
+        }
       }
+
+      let has-groups = node.groups.len() > 0
+      let group-h = if has-groups { 4.8mm } else { 0mm }
+      let col-hdr-h = if node.header_height_mm != none {
+        node.header_height_mm * 1mm
+      } else if has-vertical {
+        17mm
+      } else {
+        5.5mm
+      }
+      let body-h = calc.max(8mm, avail.height - group-h - col-hdr-h)
+      let row-h = body-h / calc.max(1, node.rows.len())
 
       stack(
         dir: ttb,
         spacing: 0pt,
-        box(width: avail.width, height: header-h, {
-          place(bottom + left, dy: -1.5pt, text(size: 5.5pt, weight: "semibold", fill: th.muted)[DAY])
-          for span in col-spans {
-            place(top + left, dx: span.x, line(start: (0pt, 0pt), end: (0pt, header-h), stroke: 0.35pt + th.grid))
-            place(
-              bottom + left,
-              dx: span.x + span.w / 2 - 2.5pt,
-              dy: -1.5pt,
-              rotate(-90deg, origin: bottom + left, reflow: false, {
-                box(width: header-h - 2mm, text(size: 5.5pt, weight: "medium", fill: th.ink)[#span.name])
-              }),
-            )
-          }
-          place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
-        }),
-        ..node.days.map(d => {
-          let bg = if d.is_weekend { th.weekend } else { none }
-          let dc = day-color(d, th)
-          box(
-            width: avail.width,
-            height: row-h,
-            fill: bg,
-            stroke: (bottom: 0.3pt + th.grid),
-            {
-              place(left + horizon, dx: 0.5pt, {
-                text(size: 5.8pt, weight: "semibold", fill: dc)[#str(d.day)]
-                h(2pt)
-                text(size: 5pt, fill: if d.is_weekend { dc } else { th.muted })[#d.day_short.slice(0, 2)]
-              })
-              for span in col-spans {
-                place(top + left, dx: span.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.3pt + th.grid))
+        ..if has-groups {
+          (
+            box(width: avail.width, height: group-h, {
+              for g in node.groups {
+                let first-span = spans.at(g.start_index)
+                let last-span = spans.at(g.start_index + g.span - 1)
+                let gx = first-span.x
+                let gw = (last-span.x + last-span.w) - gx
+                place(
+                  top + left,
+                  dx: gx,
+                  box(
+                    width: gw,
+                    height: group-h,
+                    stroke: (bottom: 0.7pt + th.ink),
+                    align(center + horizon, text(size: 5.4pt, weight: "semibold", fill: th.ink)[#upper(g.name)]),
+                  ),
+                )
               }
-            },
+            }),
           )
+        } else { () },
+        box(width: avail.width, height: col-hdr-h, {
+          if label-w > 0mm and node.row_label != "" {
+            place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
+          }
+          for sp in spans {
+            if sp.kind == "col" {
+              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
+              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
+              place(bottom + left, dx: sp.x, line(length: sp.w, stroke: 0.6pt + th.rule))
+              if sp.name != "" {
+                if sp.horiz {
+                  place(
+                    bottom + left,
+                    dx: sp.x,
+                    box(
+                      width: sp.w,
+                      height: col-hdr-h,
+                      inset: (x: 1pt, bottom: 1.5pt),
+                      align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
+                    ),
+                  )
+                } else {
+                  place(
+                    bottom + left,
+                    dx: sp.x + sp.w / 2 - 2.4pt,
+                    dy: -1.5pt,
+                    rotate(-90deg, origin: bottom + left, reflow: false, {
+                      box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
+                    }),
+                  )
+                }
+              }
+            }
+          }
+          if label-w > 0mm {
+            place(bottom + left, line(length: label-w, stroke: 0.6pt + th.rule))
+          }
+        }),
+        ..node.rows.map(r => {
+          let bg = if r.shaded { th.weekend } else { none }
+          let rc = tone-color(r.tone)
+          box(width: avail.width, height: row-h, {
+            if label-w > 0mm {
+              place(
+                top + left,
+                box(
+                  width: label-w,
+                  height: row-h,
+                  fill: bg,
+                  stroke: (bottom: 0.3pt + th.grid),
+                  align(left + horizon, pad(left: 0.5pt, {
+                    if r.label != "" {
+                      text(size: 5.7pt, weight: "semibold", fill: rc)[#r.label]
+                    }
+                    if r.sublabel != "" {
+                      h(2pt)
+                      text(size: 4.9pt, fill: if r.shaded { rc } else { th.muted })[#r.sublabel]
+                    }
+                  })),
+                ),
+              )
+            }
+            for sp in spans {
+              if sp.kind == "col" {
+                place(
+                  top + left,
+                  dx: sp.x,
+                  box(
+                    width: sp.w,
+                    height: row-h,
+                    fill: bg,
+                    stroke: (left: 0.3pt + th.grid, right: 0.3pt + th.grid, bottom: 0.3pt + th.grid),
+                  ),
+                )
+              }
+            }
+          })
         }),
       )
     }))
-  } else if node.kind == "habit_week" {
-    let row-count = node.habits.len() + 1
-    box(width: 100%, height: 100%, clip: true, {
-      grid(
-        columns: (1fr, ..(4.6mm,) * 7),
-        rows: (1fr,) * row-count,
-        align: center + horizon,
-        stroke: 0.3pt + th.grid,
-        align(left, pad(left: 2pt, text(size: 5.5pt, weight: "semibold", fill: th.muted)[HABIT])),
-        ..node.days.map(d => text(size: 5.2pt, weight: "semibold", fill: day-color(d, th))[#d.day_short.slice(0, 1)]),
-        ..node.habits.map(hb => (
-          align(left, pad(left: 2pt, text(size: 5.8pt, fill: th.ink)[#hb])),
-          ..(none,) * 7,
-        )).flatten(),
-      )
-    })
   } else if node.kind == "week_days" {
     box(width: 100%, height: 100%, clip: true, layout(avail => {
       let row-h = avail.height / 7
