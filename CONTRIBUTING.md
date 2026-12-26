@@ -1,6 +1,6 @@
-# Contributing to JournalGen
+# Contributing to JournalGrid
 
-Thank you for contributing! JournalGen is built around the **Universal Tabular Engine** (see [ADR 0001](docs/adr/0001-universal-tabular-engine.md)): every page and component compiles to `Cell` / `Table` / `TextItem` / `ShapeItem`, rendered identically by CLI `typst` and browser `typst.ts` WASM.
+Thank you for contributing! JournalGrid is built around the **Universal Tabular Engine** (see [ADR 0001](docs/adr/0001-universal-tabular-engine.md)): every page and component compiles to `Cell` / `Table` / `TextItem` / `ShapeItem`, rendered identically by CLI `typst` and browser `typst.ts` WASM.
 
 ---
 

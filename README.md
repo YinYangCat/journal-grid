@@ -1,4 +1,4 @@
-# journal_template
+# JournalGrid
 
 Configurable, universal tabular journal PDF generator for **printing** and **GoodNotes**, built with **TypeScript + Typst** in a **Nix Flake** environment. Includes an **Ergogen-style static YAML workbench** that runs 100% client-side in the browser (GitHub Pages ready).
 

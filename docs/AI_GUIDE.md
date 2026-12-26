@@ -1,6 +1,6 @@
-# JournalGen — Universal Tabular YAML Specification (AI Assistant Guide)
+# JournalGrid — Universal Tabular YAML Specification (AI Assistant Guide)
 
-> **How to use this file:** Copy and paste this entire document into your AI assistant (Claude, ChatGPT, Gemini, etc.), then describe the journal you want (paper size, date range, habits, weekly layout, colors, calendars). Paste the generated YAML into the **JournalGen** web workbench to preview and export to **GoodNotes PDF** or **A4 Sewn / Loose-Leaf Print PDF**.
+> **How to use this file:** Copy and paste this entire document into your AI assistant (Claude, ChatGPT, Gemini, etc.), then describe the journal you want (paper size, date range, habits, weekly layout, colors, calendars). Paste the generated YAML into the **JournalGrid** web workbench to preview and export to **GoodNotes PDF** or **A4 Sewn / Loose-Leaf Print PDF**.
 
 ---
 
