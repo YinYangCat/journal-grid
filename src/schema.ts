@@ -87,7 +87,7 @@ export interface CalendarConfig {
   ics: CalendarIcsSourceConfig[];
 }
 
-export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
+export type TableLabelOrientation = "horizontal" | "vertical";
 export type TextAlign = "left" | "center" | "right";
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type BorderStyle = "none" | "thin" | "thick";
@@ -640,6 +640,15 @@ function validateNodeList(
               assertHexColor(entry.bg_color, `${cf}.bg_color`);
             }
             assertTextFormatting(entry, cf);
+            if (
+              entry.label !== undefined &&
+              entry.label !== "horizontal" &&
+              entry.label !== "vertical"
+            ) {
+              throw new Error(
+                `Invalid config: "${cf}.label" must be "horizontal" or "vertical".`,
+              );
+            }
             if (entry.columns !== undefined) {
               if (!Array.isArray(entry.columns) || entry.columns.length === 0) {
                 throw new Error(`Invalid config: "${cf}.columns" must be a non-empty array.`);
@@ -651,16 +660,6 @@ function validateNodeList(
                 if (w > 6) {
                   throw new Error(`Invalid config: "${cf}.width" must be between 0 and 6.`);
                 }
-              }
-              if (
-                entry.label !== undefined &&
-                entry.label !== "auto" &&
-                entry.label !== "horizontal" &&
-                entry.label !== "vertical"
-              ) {
-                throw new Error(
-                  `Invalid config: "${cf}.label" must be "auto", "horizontal", or "vertical".`,
-                );
               }
             }
           }
@@ -816,9 +815,10 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
               columns: [
                 {
                   name: "Good Habits",
+                  label: "vertical",
                   border: { right: "thick" },
                   columns: [
-                    { name: "Sleep", width: 2 },
+                    { name: "Sleep", width: 2, label: "horizontal" },
                     "Exercise",
                     "Deep Work",
                     "Read",
@@ -826,6 +826,7 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
                 },
                 {
                   name: "Bad Habits",
+                  label: "vertical",
                   columns: ["Late Night", "Junk Food", "Scroll"],
                 },
               ],

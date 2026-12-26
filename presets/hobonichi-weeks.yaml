@@ -59,15 +59,18 @@ pages:
             size: 1fr
             columns:
               - name: Good Habits
+                label: vertical           # applies to child columns (overridable per column)
                 border: { right: thick }  # explicit thick divider (or use a blank column!)
                 columns:
                   - name: Sleep
-                    width: 2    # wide enough -> horizontal label automatically!
+                    width: 2
+                    label: horizontal     # explicit horizontal label
                   - Ran
                   - Read
                   - Journal
                   - Stretch
               - name: Bad Habits
+                label: vertical
                 border: { right: thick }
                 columns:
                   - Nicotine
@@ -76,7 +79,7 @@ pages:
               - name: Money
                 columns:
                   - name: Spent
-                    width: 3
+                    width: 3              # defaults to horizontal
         right:
           - block: header
             title: "{{month_name}} Focus"

@@ -769,6 +769,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
           level: number,
           inherited: {
             bg_color: string | null;
+            label: TableLabelOrientation;
             text_align: TextAlign;
             text_color: string | null;
             text_style: TextStyle;
@@ -779,7 +780,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
               resolvedCols.push({
                 name: entry,
                 width: 1,
-                label: "auto",
+                label: inherited.label,
                 tone: "normal",
                 bg_color: inherited.bg_color,
                 border_left: "thin",
@@ -793,6 +794,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
               const bdr = normalizeBorderConfig(entry.border, "column.border");
               const nextInherited = {
                 bg_color: entry.bg_color ?? inherited.bg_color,
+                label: entry.label ?? inherited.label,
                 text_align: entry.text_align ?? inherited.text_align,
                 text_color: entry.text_color ?? inherited.text_color,
                 text_style: entry.text_style ?? inherited.text_style,
@@ -820,7 +822,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
               resolvedCols.push({
                 name: entry.name,
                 width: entry.width ?? 1,
-                label: entry.label ?? "auto",
+                label: entry.label ?? inherited.label,
                 tone: "normal",
                 bg_color: entry.bg_color ?? inherited.bg_color,
                 border_left: bdr.left ?? "thin",
@@ -834,6 +836,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         };
         walkColumns(colsSpec as TableColumnEntryConfig[], 0, {
           bg_color: null,
+          label: "horizontal",
           text_align: "center",
           text_color: null,
           text_style: "normal",

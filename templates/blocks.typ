@@ -335,7 +335,7 @@
       let has-vertical = false
       for c in node.columns {
         let cw = c.width * unit-w
-        let is-horiz = c.label == "horizontal" or (c.label == "auto" and (cw >= 13mm or c.name.len() <= 2))
+        let is-horiz = c.label != "vertical"
         if not is-horiz and c.name != "" { has-vertical = true }
         spans.push((
           x: cursor-x,
