@@ -82,7 +82,6 @@ const errorBar = document.getElementById("error-bar") as HTMLDivElement;
 const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
 const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
-const dlPlanBtn = document.getElementById("dl-plan") as HTMLButtonElement;
 const blockPalette = document.getElementById("block-palette") as HTMLDivElement;
 const spreadCount = document.getElementById("spread-count") as HTMLSpanElement;
 const spreadList = document.getElementById("spread-list") as HTMLUListElement;
@@ -444,12 +443,6 @@ const downloadYaml = () => {
 };
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
-
-dlPlanBtn.addEventListener("click", () => {
-  if (!lastFullPlan) return;
-  const blob = new Blob([JSON.stringify(lastFullPlan, null, 2)], { type: "application/json" });
-  downloadBlob(blob, "journal-plan.json");
-});
 
 applyZoom();
 triggerPreview();
