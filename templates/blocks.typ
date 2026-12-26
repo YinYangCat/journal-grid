@@ -379,11 +379,11 @@
             fill: row-bg,
             stroke: (top: top-stroke, bottom: bot-stroke),
             {
-              // Pass 1: column backgrounds
+              // Pass 1: column backgrounds (explicit column bg_color overrides automatic weekend shading)
               for sp in spans {
                 let col-fill = if r.at("bg_color", default: none) != none {
                   none
-                } else if sp.bg != none and not r.shaded {
+                } else if sp.bg != none {
                   sp.bg
                 } else {
                   none
