@@ -76,6 +76,7 @@ const zoomInBtn = document.getElementById("zoom-in") as HTMLButtonElement;
 const zoomResetBtn = document.getElementById("zoom-reset") as HTMLButtonElement;
 const zoomLabel = document.getElementById("zoom-label") as HTMLSpanElement;
 const pageMeta = document.getElementById("page-meta") as HTMLSpanElement;
+const previewStage = document.getElementById("preview-stage") as HTMLDivElement;
 const svgContainer = document.getElementById("svg-container") as HTMLDivElement;
 const errorBar = document.getElementById("error-bar") as HTMLDivElement;
 const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
@@ -113,7 +114,18 @@ function showError(msg: string | null): void {
 
 function applyZoom(): void {
   zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
-  svgContainer.style.transform = `scale(${zoom})`;
+  const sheets = svgContainer.querySelectorAll<SVGSVGElement>("svg.page-sheet");
+  if (sheets.length > 0) {
+    svgContainer.style.transform = "";
+    sheets.forEach((svg) => {
+      const baseW = Number(svg.dataset.baseW) || 266.46;
+      const baseH = Number(svg.dataset.baseH) || 532.91;
+      svg.style.width = `${(baseW * zoom).toFixed(1)}px`;
+      svg.style.height = `${(baseH * zoom).toFixed(1)}px`;
+    });
+  } else {
+    svgContainer.style.transform = `scale(${zoom})`;
+  }
 }
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -282,8 +294,8 @@ function mountSeparatedPages(rawSvg: string): void {
     const pageSvg = document.createElementNS(svgNs, "svg");
     pageSvg.setAttribute("class", "typst-doc page-sheet");
     pageSvg.setAttribute("viewBox", `0 0 ${pw} ${ph}`);
-    pageSvg.setAttribute("width", `${pw}`);
-    pageSvg.setAttribute("height", `${ph}`);
+    pageSvg.dataset.baseW = String(pw);
+    pageSvg.dataset.baseH = String(ph);
 
     group.removeAttribute("transform");
     pageSvg.appendChild(group);
@@ -294,6 +306,7 @@ function mountSeparatedPages(rawSvg: string): void {
 
   svgContainer.innerHTML = "";
   svgContainer.appendChild(frag);
+  applyZoom();
 }
 
 worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
@@ -399,7 +412,7 @@ scopeSelect.addEventListener("change", () => triggerPreview());
 generateBtn.addEventListener("click", () => triggerPreview());
 
 zoomInBtn.addEventListener("click", () => {
-  zoom = Math.min(2.5, Number((zoom + 0.15).toFixed(2)));
+  zoom = Math.min(3.0, Number((zoom + 0.15).toFixed(2)));
   applyZoom();
 });
 zoomOutBtn.addEventListener("click", () => {
@@ -410,6 +423,18 @@ zoomResetBtn.addEventListener("click", () => {
   zoom = 1;
   applyZoom();
 });
+
+previewStage.addEventListener(
+  "wheel",
+  (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.1 : -0.1;
+    zoom = Math.min(3.0, Math.max(0.4, Number((zoom + step).toFixed(2))));
+    applyZoom();
+  },
+  { passive: false },
+);
 
 dlPdfBtn.addEventListener("click", () => triggerPdfDownload());
 
