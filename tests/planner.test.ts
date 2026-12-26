@@ -230,6 +230,49 @@ test("Typst compiles Block-Grid spread mode with row/col + tiling dot/lined/squa
   assert.equal(pages, 2);
 });
 
+test("habit_month supports custom column widths (e.g. width: 2 for sleep hours)", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
+    pages: [
+      {
+        repeat: "monthly",
+        page: [
+          {
+            block: "habit_month",
+            habits: [{ name: "Sleep (hrs)", width: 2 }, "Exercise"],
+            blank_cols: 1,
+            size: "1fr",
+          },
+        ],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  const hm = findNodes(plan.units[0]!.page, "habit_month")[0];
+  assert.ok(hm && hm.kind === "habit_month");
+  assert.deepEqual(hm.columns, [
+    { name: "Sleep (hrs)", width: 2 },
+    { name: "Exercise", width: 1 },
+    { name: "", width: 1 },
+  ]);
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        pages: [
+          {
+            repeat: "monthly",
+            page: [{ block: "habit_month", habits: [{ name: "Sleep", width: 0 }], size: "1fr" }],
+          },
+        ],
+      }),
+    /width/,
+  );
+
+  const pages = compilePlanWithTypst("habit-width-2", plan);
+  assert.equal(pages, 1);
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 1))), { week: 53, year: 2026 });
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 4))), { week: 1, year: 2027 });

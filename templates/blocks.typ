@@ -223,30 +223,38 @@
       )
     })
   } else if node.kind == "habit_month" {
-    let labels = (..node.habits, ..range(0, node.blank_cols).map(_ => ""))
-    let col-count = calc.max(1, labels.len())
+    let cols = if node.columns.len() > 0 { node.columns } else { ((name: "", width: 1),) }
+    let total-units = cols.fold(0, (acc, c) => acc + c.width)
 
     box(width: 100%, height: 100%, clip: true, layout(avail => {
       let header-h = 18mm
       let body-h = calc.max(10mm, avail.height - header-h)
       let row-h = body-h / calc.max(1, node.days.len())
       let date-col-w = 11mm
-      let habit-col-w = (avail.width - date-col-w) / col-count
+      let unit-w = (avail.width - date-col-w) / calc.max(1, total-units)
+
+      // Precompute x-offset and width for each habit column
+      let col-spans = ()
+      let cursor-x = date-col-w
+      for c in cols {
+        let cw = c.width * unit-w
+        col-spans.push((x: cursor-x, w: cw, name: c.name))
+        cursor-x += cw
+      }
 
       stack(
         dir: ttb,
         spacing: 0pt,
         box(width: avail.width, height: header-h, {
           place(bottom + left, dy: -1.5pt, text(size: 5.5pt, weight: "semibold", fill: th.muted)[DAY])
-          for (idx, lbl) in labels.enumerate() {
-            let x = date-col-w + idx * habit-col-w
-            place(top + left, dx: x, line(start: (0pt, 0pt), end: (0pt, header-h), stroke: 0.35pt + th.grid))
+          for span in col-spans {
+            place(top + left, dx: span.x, line(start: (0pt, 0pt), end: (0pt, header-h), stroke: 0.35pt + th.grid))
             place(
               bottom + left,
-              dx: x + habit-col-w / 2 - 2.5pt,
+              dx: span.x + span.w / 2 - 2.5pt,
               dy: -1.5pt,
               rotate(-90deg, origin: bottom + left, reflow: false, {
-                box(width: header-h - 2mm, text(size: 5.5pt, weight: "medium", fill: th.ink)[#lbl])
+                box(width: header-h - 2mm, text(size: 5.5pt, weight: "medium", fill: th.ink)[#span.name])
               }),
             )
           }
@@ -266,9 +274,8 @@
                 h(2pt)
                 text(size: 5pt, fill: if d.is_weekend { dc } else { th.muted })[#d.day_short.slice(0, 2)]
               })
-              for c in range(0, col-count) {
-                let x = date-col-w + c * habit-col-w
-                place(top + left, dx: x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.3pt + th.grid))
+              for span in col-spans {
+                place(top + left, dx: span.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.3pt + th.grid))
               }
             },
           )

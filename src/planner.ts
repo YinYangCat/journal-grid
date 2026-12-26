@@ -100,8 +100,7 @@ export type ResolvedNode =
       kind: "habit_month";
       size: ParsedSize;
       days: PlannedDay[];
-      habits: string[];
-      blank_cols: number;
+      columns: Array<{ name: string; width: number }>;
     }
   | {
       kind: "habit_week";
@@ -476,20 +475,29 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       for (let d = 1; d <= total; d++) {
         days.push(makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, startIso, endIso));
       }
+      const columns: Array<{ name: string; width: number }> = (b.habits ?? []).map((h) =>
+        typeof h === "string" ? { name: h, width: 1 } : { name: h.name, width: h.width ?? 1 },
+      );
+      const blanks = b.blank_cols ?? 3;
+      for (let i = 0; i < blanks; i++) {
+        columns.push({ name: "", width: 1 });
+      }
       return {
         kind: "habit_month",
         size,
         days,
-        habits: b.habits ?? [],
-        blank_cols: b.blank_cols ?? 3,
+        columns,
       };
     }
     case "habit_week": {
+      const habits = (b.habits ?? ["Sleep", "Exercise", "Read"]).map((h) =>
+        typeof h === "string" ? h : h.name,
+      );
       return {
         kind: "habit_week",
         size,
         days: ctx.week!.days,
-        habits: b.habits ?? ["Sleep", "Exercise", "Read"],
+        habits,
       };
     }
     case "week_days": {

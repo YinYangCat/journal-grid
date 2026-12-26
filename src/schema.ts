@@ -64,6 +64,8 @@ export interface CalendarConfig {
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
 }
 
+export type HabitColumnConfig = string | { name: string; width?: number };
+
 export interface LeafBlockConfig {
   block: BlockType;
   size?: string; // e.g. "1fr", "2fr", "25mm"
@@ -77,7 +79,7 @@ export interface LeafBlockConfig {
   next_link?: "weeks";
   columns?: number;
   half?: "left" | "right" | "full"; // for month_grid
-  habits?: string[];
+  habits?: HabitColumnConfig[];
   blank_cols?: number;
   rows?: number; // for checklist
   style?: GridStyle; // for grid
@@ -431,8 +433,34 @@ function validateNodeList(
     if (blockType === "checklist" && raw.rows !== undefined) {
       assertPositiveNumber(raw.rows, `${nodeField}.rows`);
     }
-    if ((blockType === "habit_month" || blockType === "habit_week") && raw.habits !== undefined && !Array.isArray(raw.habits)) {
-      throw new Error(`Invalid config: "${nodeField}.habits" must be an array of strings.`);
+    if (blockType === "habit_month" || blockType === "habit_week") {
+      if (raw.habits !== undefined) {
+        if (!Array.isArray(raw.habits)) {
+          throw new Error(`Invalid config: "${nodeField}.habits" must be an array.`);
+        }
+        for (let h = 0; h < raw.habits.length; h++) {
+          const entry = raw.habits[h] as unknown;
+          if (typeof entry === "string") continue;
+          if (blockType === "habit_month" && entry && typeof entry === "object") {
+            const obj = entry as Record<string, unknown>;
+            if (typeof obj.name !== "string") {
+              throw new Error(`Invalid config: "${nodeField}.habits[${h}].name" must be a string.`);
+            }
+            if (obj.width !== undefined) {
+              const w = assertPositiveNumber(obj.width, `${nodeField}.habits[${h}].width`);
+              if (!Number.isInteger(w) || w > 6) {
+                throw new Error(
+                  `Invalid config: "${nodeField}.habits[${h}].width" must be an integer 1..6.`,
+                );
+              }
+            }
+            continue;
+          }
+          throw new Error(
+            `Invalid config: "${nodeField}.habits[${h}]" must be a string${blockType === "habit_month" ? ' or { name, width }' : ""}.`,
+          );
+        }
+      }
     }
   }
 

@@ -45,7 +45,7 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
   {
     label: "habit_month",
     title: "Days 1–31 vertical habit matrix (inside monthly)",
-    snippet: `- block: habit_month\n  habits: [Sleep, Exercise, Read]\n  blank_cols: 2\n  size: 1fr\n`,
+    snippet: `- block: habit_month\n  habits:\n    - name: Sleep (hrs)\n      width: 2\n    - Exercise\n    - Read\n  blank_cols: 2\n  size: 1fr\n`,
   },
   {
     label: "week_days",
