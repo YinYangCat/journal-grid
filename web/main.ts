@@ -6,6 +6,12 @@ import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { parse as parseYaml, parseDocument } from "yaml";
 import { parseIcsEvents } from "../src/ics.js";
+import {
+  imposeJournalPlan,
+  type PrintMode,
+  type PrintOptions,
+  type SheetSizeName,
+} from "../src/impose.js";
 import { buildJournalPlan, daysInMonth, type JournalPlan } from "../src/planner.js";
 import {
   type CalendarEventConfig,
@@ -276,7 +282,17 @@ const svgContainer = document.getElementById("svg-container") as HTMLDivElement;
 const errorBar = document.getElementById("error-bar") as HTMLDivElement;
 const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
 const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
+const dlSamplePdfBtn = document.getElementById("dl-sample-pdf") as HTMLButtonElement;
+const dlSamplePdfStatus = document.getElementById("dl-sample-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
+const printModeSelect = document.getElementById("print-mode") as HTMLSelectElement;
+const printOptsEl = document.getElementById("print-opts") as HTMLDivElement;
+const printSheetSelect = document.getElementById("print-sheet") as HTMLSelectElement;
+const printSigRow = document.getElementById("print-sig-row") as HTMLLabelElement;
+const printSigSheetsSelect = document.getElementById("print-sig-sheets") as HTMLSelectElement;
+const printCropCheck = document.getElementById("print-crop") as HTMLInputElement;
+const printPreviewImposedCheck = document.getElementById("print-preview-imposed") as HTMLInputElement;
+const printGuideBody = document.getElementById("print-guide-body") as HTMLDivElement;
 const icsInput = document.getElementById("ics-input") as HTMLInputElement;
 const icsUrlInput = document.getElementById("ics-url-input") as HTMLInputElement;
 const icsUrlAddBtn = document.getElementById("ics-url-add") as HTMLButtonElement;
@@ -290,6 +306,12 @@ const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "modu
 let nextReqId = 1;
 let latestPreviewReqId = 0;
 let pendingPdfReqId: number | null = null;
+let pendingPdfTarget: {
+  btn: HTMLButtonElement;
+  statusEl: HTMLSpanElement;
+  defaultLabel: string;
+  filename: string;
+} | null = null;
 // Curated pastel palette — guaranteed high contrast with reserved ink / Sat / Sun font colors.
 const CALENDAR_SWATCHES = [
   { name: "Peach", hex: "#FDE2D8" },
@@ -662,6 +684,61 @@ function renderIcsList(): void {
   });
 }
 
+function getPrintOptions(): PrintOptions {
+  return {
+    mode: printModeSelect.value as PrintMode,
+    sheet: printSheetSelect.value as SheetSizeName,
+    sheets_per_signature: Number(printSigSheetsSelect.value) || 0,
+    crop_marks: printCropCheck.checked,
+  };
+}
+
+function updatePrintGuide(samplePlan: JournalPlan | null): void {
+  const opts = getPrintOptions();
+  const isPrint = opts.mode !== "digital";
+  printOptsEl.classList.toggle("hidden", !isPrint);
+  printSigRow.classList.toggle("hidden", opts.mode !== "signatures");
+  if (!isPrint) return;
+
+  let settingSummary = `${opts.sheet.toUpperCase()} · 100% Actual Size (no Fit-to-Page)`;
+  let sigInfo = "";
+  if (samplePlan) {
+    try {
+      const imp = imposeJournalPlan(samplePlan, opts).imposition;
+      if (imp) {
+        const flipLabel = imp.duplex_flip === "long-edge" ? "Flip on LONG edge" : "Flip on SHORT edge";
+        settingSummary = `<b>${imp.sheet_name.toUpperCase()} ${imp.orientation}</b> · <b>100% Actual Size</b> · Double-sided: <b>${flipLabel}</b>`;
+        if (imp.mode === "signatures") {
+          sigInfo = ` (${imp.signature_count} sig${imp.signature_count > 1 ? "s" : ""}, ${imp.sheets.length / 2} sheets in preview)`;
+        }
+      }
+    } catch {
+      // surfaced in error bar
+    }
+  }
+
+  if (opts.mode === "signatures") {
+    printGuideBody.innerHTML = `
+      <div><strong>Printer settings:</strong> ${settingSummary}${sigInfo}</div>
+      <ol>
+        <li>Print at <b>100% / Actual Size</b> (never "Fit to page").</li>
+        <li>Keep each signature's sheets stacked in order (check bottom trim labels: <i>Sheet 1, 2, 3…</i>).</li>
+        <li>Fold each signature in half along the top/bottom dashed spine ticks.</li>
+        <li>Sew signatures together (pamphlet stitch for 1 sig, kettle/French link stitch for multiple), then trim at corner crop marks.</li>
+      </ol>
+      <div>Tutorial: <a href="https://www.youtube.com/results?search_query=single+signature+pamphlet+stitch+bookbinding+tutorial" target="_blank" rel="noopener">Pamphlet / Sewn Signatures</a> · <a href="https://en.wikipedia.org/wiki/Section_(bookbinding)" target="_blank" rel="noopener">Bookbinding Signatures</a></div>
+    `;
+  } else {
+    printGuideBody.innerHTML = `
+      <div><strong>Printer settings:</strong> ${settingSummary}</div>
+      <ol>
+        <li>Print at <b>100% / Actual Size</b> (back columns are auto-mirrored so front &amp; back align).</li>
+        <li>Cut along the corner crop marks and punch for your binder.</li>
+      </ol>
+    `;
+  }
+}
+
 function triggerPreview(): void {
   const source = editor.state.doc.toString();
   localStorage.setItem(STORAGE_KEY, source);
@@ -682,7 +759,20 @@ function triggerPreview(): void {
   renderIcsList();
 
   const isSample = scopeSelect.value === "sample";
-  const previewPlan = isSample ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
+  const rawPreviewPlan = isSample ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
+  const printOpts = getPrintOptions();
+  updatePrintGuide(rawPreviewPlan);
+
+  let previewPlan = rawPreviewPlan;
+  if (printOpts.mode !== "digital" && printPreviewImposedCheck.checked) {
+    try {
+      previewPlan = imposeJournalPlan(rawPreviewPlan, printOpts);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+      setStatus("Print error", "err");
+      return;
+    }
+  }
   lastPreviewPlan = previewPlan;
 
   const id = nextReqId++;
@@ -699,7 +789,12 @@ function triggerPreview(): void {
   worker.postMessage(req);
 }
 
-function triggerPdfDownload(): void {
+function triggerPdfDownload(
+  scope: "full" | "sample",
+  btn: HTMLButtonElement,
+  statusEl: HTMLSpanElement,
+  defaultLabel: string,
+): void {
   const source = editor.state.doc.toString();
   let fullCfg: JournalConfig;
   try {
@@ -712,15 +807,32 @@ function triggerPdfDownload(): void {
 
   const fullPlan = buildJournalPlan(fullCfg);
   lastFullPlan = fullPlan;
+  const basePlan = scope === "sample" ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
+  const printOpts = getPrintOptions();
+  let targetPlan: JournalPlan;
+  try {
+    targetPlan = imposeJournalPlan(basePlan, printOpts);
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
+    return;
+  }
+
+  const suffix = printOpts.mode === "digital" ? "" : `-${printOpts.mode}-${printOpts.sheet}`;
+  const filename =
+    scope === "sample"
+      ? `journal-${fullCfg.calendar.year}-sample${suffix}.pdf`
+      : `journal-${fullCfg.calendar.year}${suffix}.pdf`;
+
   const id = nextReqId++;
   pendingPdfReqId = id;
-  dlPdfStatus.textContent = "Building…";
-  dlPdfBtn.disabled = true;
+  pendingPdfTarget = { btn, statusEl, defaultLabel, filename };
+  statusEl.textContent = "Building…";
+  btn.disabled = true;
 
   const req: WorkerRequest = {
     id,
     kind: "pdf",
-    planJson: JSON.stringify(fullPlan),
+    planJson: JSON.stringify(targetPlan),
     fontUrls,
   };
   worker.postMessage(req);
@@ -780,6 +892,7 @@ function mountSeparatedPages(rawSvg: string): void {
   const bookMode =
     viewModeSelect.value === "book" &&
     lastPreviewPlan !== null &&
+    !lastPreviewPlan.imposition &&
     lastPreviewPlan.paper.page_mode === "single";
 
   if (bookMode && lastPreviewPlan) {
@@ -863,10 +976,11 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   if (res.kind === "error") {
     showError(res.message);
     setStatus("Typst error", "err");
-    if (res.id === pendingPdfReqId) {
+    if (res.id === pendingPdfReqId && pendingPdfTarget) {
+      pendingPdfTarget.statusEl.textContent = pendingPdfTarget.defaultLabel;
+      pendingPdfTarget.btn.disabled = false;
       pendingPdfReqId = null;
-      dlPdfStatus.textContent = "Full PDF ↓";
-      dlPdfBtn.disabled = false;
+      pendingPdfTarget = null;
     }
     return;
   }
@@ -879,20 +993,21 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
     const scopeTag = scopeSelect.value === "sample" ? "sample" : "full";
     const totalUnits = lastFullPlan?.units.length ?? 0;
     const p = lastFullPlan?.paper;
-    pageMeta.textContent = p
-      ? `${p.width_mm}×${p.height_mm}mm · ${p.page_mode} · ${totalUnits} units total`
-      : "";
+    const imp = lastPreviewPlan?.imposition;
+    pageMeta.textContent = imp
+      ? `${imp.sheet_name.toUpperCase()} ${imp.orientation} · ${imp.sheets.length} sides (${imp.mode})`
+      : p
+        ? `${p.width_mm}×${p.height_mm}mm · ${p.page_mode} · ${totalUnits} units total`
+        : "";
     setStatus(`Ready (${scopeTag}) · ${res.elapsedMs}ms`, "ok");
   } else if (res.kind === "pdf") {
-    if (res.id !== pendingPdfReqId) return;
+    if (res.id !== pendingPdfReqId || !pendingPdfTarget) return;
+    const tgt = pendingPdfTarget;
     pendingPdfReqId = null;
-    dlPdfStatus.textContent = `Full PDF ↓ (${res.elapsedMs}ms)`;
-    dlPdfBtn.disabled = false;
-    const year = lastFullPlan?.meta.year ?? "journal";
-    downloadBlob(
-      new Blob([res.pdf as BlobPart], { type: "application/pdf" }),
-      `journal-${year}.pdf`,
-    );
+    pendingPdfTarget = null;
+    tgt.statusEl.textContent = `${tgt.defaultLabel} (${res.elapsedMs}ms)`;
+    tgt.btn.disabled = false;
+    downloadBlob(new Blob([res.pdf as BlobPart], { type: "application/pdf" }), tgt.filename);
   }
 };
 
@@ -1087,7 +1202,22 @@ previewStage.addEventListener(
   { passive: false },
 );
 
-dlPdfBtn.addEventListener("click", () => triggerPdfDownload());
+dlPdfBtn.addEventListener("click", () =>
+  triggerPdfDownload("full", dlPdfBtn, dlPdfStatus, "Full PDF ↓"),
+);
+dlSamplePdfBtn.addEventListener("click", () =>
+  triggerPdfDownload("sample", dlSamplePdfBtn, dlSamplePdfStatus, "1st Month ↓"),
+);
+
+for (const el of [
+  printModeSelect,
+  printSheetSelect,
+  printSigSheetsSelect,
+  printCropCheck,
+  printPreviewImposedCheck,
+]) {
+  el.addEventListener("change", () => triggerPreview());
+}
 
 const downloadYaml = () => {
   const blob = new Blob([editor.state.doc.toString()], { type: "text/yaml;charset=utf-8" });

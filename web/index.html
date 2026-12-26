@@ -75,11 +75,53 @@
 
       <aside class="pane pane-outputs">
         <div class="panel-section">
-          <h2 class="panel-title">Outputs</h2>
+          <h2 class="panel-title">Outputs &amp; Print</h2>
+          <div class="print-controls">
+            <label class="print-row">
+              <span>Mode</span>
+              <select id="print-mode" class="select select-sm">
+                <option value="digital" selected>Digital (GoodNotes)</option>
+                <option value="signatures">Sewn Signatures</option>
+                <option value="loose-leaf">Loose-leaf (Cut)</option>
+              </select>
+            </label>
+            <div id="print-opts" class="print-opts hidden">
+              <label class="print-row">
+                <span>Paper</span>
+                <select id="print-sheet" class="select select-sm">
+                  <option value="a4" selected>A4 (210×297mm)</option>
+                  <option value="a3">A3 (297×420mm)</option>
+                  <option value="letter">Letter</option>
+                </select>
+              </label>
+              <label id="print-sig-row" class="print-row">
+                <span>Sheets / Sig</span>
+                <select id="print-sig-sheets" class="select select-sm">
+                  <option value="4" selected>4 sheets (16p)</option>
+                  <option value="5">5 sheets (20p)</option>
+                  <option value="6">6 sheets (24p)</option>
+                  <option value="8">8 sheets (32p)</option>
+                  <option value="0">All (1 booklet)</option>
+                </select>
+              </label>
+              <div class="print-checks">
+                <label class="toggle"><input id="print-crop" type="checkbox" checked /><span>Crop &amp; fold marks</span></label>
+                <label class="toggle"><input id="print-preview-imposed" type="checkbox" /><span>Preview A4 sheets</span></label>
+              </div>
+              <details class="print-guide">
+                <summary>Print &amp; Sew Guide</summary>
+                <div id="print-guide-body" class="print-guide-body"></div>
+              </details>
+            </div>
+          </div>
           <div class="output-list">
             <button id="dl-pdf" class="output-row">
               <span class="output-name">journal.pdf</span>
               <span class="output-action" id="dl-pdf-status">Full PDF ↓</span>
+            </button>
+            <button id="dl-sample-pdf" class="output-row">
+              <span class="output-name">sample-1mo.pdf</span>
+              <span class="output-action" id="dl-sample-pdf-status">1st Month ↓</span>
             </button>
             <button id="dl-yaml" class="output-row">
               <span class="output-name">config.yaml</span>
