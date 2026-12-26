@@ -67,7 +67,7 @@ function main(): void {
   writeFileSync(planPath, JSON.stringify(plan, null, 2), "utf8");
 
   if (args.planOnly) {
-    console.log(`Wrote plan (${plan.spreads.length} spreads) -> ${planPath}`);
+    console.log(`Wrote plan (${plan.units.length} units) -> ${planPath}`);
     return;
   }
 
@@ -94,7 +94,7 @@ function main(): void {
   );
   const elapsedMs = Date.now() - startMs;
   console.log(
-    `Generated ${absOut} (${plan.spreads.length} spreads, ${config.paper.width_mm}x${config.paper.height_mm}mm, mode=${config.paper.page_mode}) in ${elapsedMs}ms`,
+    `Generated ${absOut} (${plan.units.length} units, ${config.paper.width_mm}x${config.paper.height_mm}mm, mode=${config.paper.page_mode}) in ${elapsedMs}ms`,
   );
 
   if (args.pngDir) {

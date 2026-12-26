@@ -3,6 +3,19 @@ export type PaperPreset = "hobonichi-weeks" | "b6-slim" | "a5" | "custom";
 export type PageMode = "single" | "spread";
 export type GridStyle = "square" | "dot" | "lined" | "blank";
 
+export type BlockScope = "any" | "monthly" | "weekly";
+export type BlockType =
+  | "cover"
+  | "header"
+  | "yearly_grid"
+  | "month_grid"
+  | "habit_month"
+  | "habit_week"
+  | "week_days"
+  | "mini_calendar"
+  | "checklist"
+  | "grid";
+
 export interface MarginsMm {
   top: number;
   bottom: number;
@@ -51,68 +64,57 @@ export interface CalendarConfig {
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
 }
 
-export interface CoverSectionConfig {
-  type: "cover";
+export interface LeafBlockConfig {
+  block: BlockType;
+  size?: string; // e.g. "1fr", "2fr", "25mm"
   title?: string;
   subtitle?: string;
+  right?: string;
+  badge?: string;
   show_year?: boolean;
-}
-
-export interface YearlyOverviewSectionConfig {
-  type: "yearly_overview";
-  title?: string;
+  link_to?: "overview" | "month" | "weeks";
+  next_link?: "weeks";
   columns?: number;
-}
-
-export interface MonthlyTrackerItemConfig {
-  type: "monthly_tracker";
-  title?: string;
+  half?: "left" | "right" | "full"; // for month_grid
   habits?: string[];
-  blank_rows?: number;
-  show_goals_box?: boolean;
-  show_notes_box?: boolean;
+  blank_cols?: number;
+  rows?: number; // for checklist
+  style?: GridStyle; // for grid
+  pitch_mm?: number; // for grid
+  border?: boolean; // for grid
 }
 
-export interface MonthlyCalendarItemConfig {
-  type: "monthly_calendar";
-  show_notes_strip?: boolean;
+export interface ContainerNodeConfig {
+  row?: true;
+  col?: true;
+  size?: string;
+  gap?: string; // e.g. "4mm"
+  items: LayoutNodeConfig[];
 }
 
-export interface WeeklyRightPageConfig {
-  layout: "grid" | "split_tracker_notes" | "lined";
-  header_label?: string;
-  mini_habits?: string[];
+export type LayoutNodeConfig = LeafBlockConfig | ContainerNodeConfig;
+
+export interface PageTemplateConfig {
+  name?: string;
+  count?: number;
+  page?: LayoutNodeConfig[];
+  left?: LayoutNodeConfig[];
+  right?: LayoutNodeConfig[];
 }
 
-export interface WeeklyHobonichiItemConfig {
-  type: "weekly_hobonichi";
-  show_week_number?: boolean;
-  show_mini_calendar?: boolean;
-  right_page?: WeeklyRightPageConfig;
+export interface WeeklyLoopEntryConfig extends PageTemplateConfig {
+  repeat: "weekly";
 }
 
-export type MonthlyLoopItemConfig =
-  | MonthlyTrackerItemConfig
-  | MonthlyCalendarItemConfig
-  | WeeklyHobonichiItemConfig;
-
-export interface MonthlyLoopSectionConfig {
-  type: "monthly_loop";
-  items: MonthlyLoopItemConfig[];
+export interface MonthlyLoopEntryConfig extends PageTemplateConfig {
+  repeat: "monthly";
+  items?: Array<PageTemplateConfig | WeeklyLoopEntryConfig>;
 }
 
-export interface NotesSectionConfig {
-  type: "notes";
-  count: number;
-  title?: string;
-  grid_style?: GridStyle;
-}
-
-export type SectionConfig =
-  | CoverSectionConfig
-  | YearlyOverviewSectionConfig
-  | MonthlyLoopSectionConfig
-  | NotesSectionConfig;
+export type PageEntryConfig =
+  | PageTemplateConfig
+  | MonthlyLoopEntryConfig
+  | WeeklyLoopEntryConfig;
 
 export interface JournalConfig {
   calendar: CalendarConfig;
@@ -120,7 +122,7 @@ export interface JournalConfig {
   grid: GridConfig;
   theme: ThemeConfig;
   goodnotes: GoodNotesConfig;
-  sections: SectionConfig[];
+  pages: PageEntryConfig[];
 }
 
 export type DeepPartial<T> = {
@@ -204,10 +206,79 @@ export const DEFAULT_THEME: ThemeConfig = {
   weekend_tint: "#F7F5F0",
 };
 
+export const BLOCK_SCOPE: Record<BlockType, BlockScope> = {
+  cover: "any",
+  header: "any",
+  yearly_grid: "any",
+  month_grid: "monthly",
+  habit_month: "monthly",
+  habit_week: "weekly",
+  week_days: "weekly",
+  mini_calendar: "weekly",
+  checklist: "any",
+  grid: "any",
+};
+
+export const ALLOWED_TOKENS: Record<BlockScope, Set<string>> = {
+  any: new Set(["year", "date_range", "page_index", "page_total"]),
+  monthly: new Set([
+    "year",
+    "date_range",
+    "page_index",
+    "page_total",
+    "month_name",
+    "month_short",
+  ]),
+  weekly: new Set([
+    "year",
+    "date_range",
+    "page_index",
+    "page_total",
+    "month_name",
+    "month_short",
+    "week_range",
+    "iso_week",
+  ]),
+};
+
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const SIZE_RE = /^(\d+(?:\.\d+)?)(mm|fr)$/;
+const MM_RE = /^(\d+(?:\.\d+)?)mm$/;
+const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
-const VALID_RIGHT_LAYOUTS = new Set(["grid", "split_tracker_notes", "lined"]);
+
+export interface ParsedSize {
+  unit: "mm" | "fr";
+  value: number;
+}
+
+export function parseSize(raw: string, field: string): ParsedSize {
+  const m = SIZE_RE.exec(raw.trim());
+  if (!m) {
+    throw new Error(
+      `Invalid config: "${field}" must be "<number>mm" or "<number>fr" (got ${JSON.stringify(raw)}).`,
+    );
+  }
+  const value = Number(m[1]);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`Invalid config: "${field}" must be greater than 0.`);
+  }
+  return { unit: m[2] as "mm" | "fr", value };
+}
+
+export function parseGapMm(raw: string | undefined, field: string): number {
+  if (raw === undefined) return 2;
+  const m = MM_RE.exec(raw.trim());
+  if (!m) {
+    throw new Error(`Invalid config: "${field}" must be "<number>mm" (got ${JSON.stringify(raw)}).`);
+  }
+  const value = Number(m[1]);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`Invalid config: "${field}" must be >= 0mm.`);
+  }
+  return value;
+}
 
 function assertPositiveNumber(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -248,81 +319,303 @@ function assertIsoDate(value: unknown, field: string): string {
   return value;
 }
 
-function validateSections(rawSections: unknown): SectionConfig[] {
-  if (!Array.isArray(rawSections) || rawSections.length === 0) {
-    throw new Error(`Invalid config: "sections" must be a non-empty array.`);
+function validateTokens(text: string | undefined, scope: BlockScope, field: string): void {
+  if (!text) return;
+  const allowed = ALLOWED_TOKENS[scope];
+  for (const match of text.matchAll(TOKEN_RE)) {
+    const token = match[1]!;
+    if (!allowed.has(token)) {
+      throw new Error(
+        `Invalid config: unknown token "{{${token}}}" in "${field}" (allowed here: ${[...allowed].join(", ")}).`,
+      );
+    }
+  }
+}
+
+function scopeAllows(current: BlockScope, required: BlockScope): boolean {
+  if (required === "any") return true;
+  if (required === "monthly") return current === "monthly" || current === "weekly";
+  return current === "weekly";
+}
+
+function defaultSizeForNode(node: Record<string, unknown>): string {
+  if (node.block === "header") return "7.5mm";
+  return "1fr";
+}
+
+function validateNodeList(
+  nodes: unknown,
+  scope: BlockScope,
+  axis: "col" | "row",
+  depth: number,
+  maxMm: number,
+  field: string,
+): LayoutNodeConfig[] {
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    throw new Error(`Invalid config: "${field}" must be a non-empty array of blocks.`);
   }
 
-  for (let i = 0; i < rawSections.length; i++) {
-    const sec = rawSections[i] as Record<string, unknown> | null;
-    const prefix = `sections[${i}]`;
-    if (!sec || typeof sec !== "object") {
-      throw new Error(`Invalid config: "${prefix}" must be an object.`);
+  let fixedSumMm = 0;
+
+  for (let i = 0; i < nodes.length; i++) {
+    const raw = nodes[i] as Record<string, unknown> | null;
+    const nodeField = `${field}[${i}]`;
+    if (!raw || typeof raw !== "object") {
+      throw new Error(`Invalid config: "${nodeField}" must be an object.`);
     }
 
-    const type = sec.type;
-    if (type === "cover") {
+    const isRow = "row" in raw;
+    const isCol = "col" in raw;
+    if (isRow || isCol) {
+      if (depth >= 2) {
+        throw new Error(
+          `Invalid config: "${nodeField}" exceeds maximum container nesting depth (2 levels: page -> row/col -> block).`,
+        );
+      }
+      if (isRow && isCol) {
+        throw new Error(`Invalid config: "${nodeField}" cannot set both "row" and "col".`);
+      }
+      const sizeStr = raw.size !== undefined ? String(raw.size) : "1fr";
+      const parsed = parseSize(sizeStr, `${nodeField}.size`);
+      if (parsed.unit === "mm") fixedSumMm += parsed.value;
+      const gapMm = parseGapMm(raw.gap !== undefined ? String(raw.gap) : undefined, `${nodeField}.gap`);
+      const childAxis = isRow ? "row" : "col";
+      const childMaxMm =
+        childAxis === axis
+          ? parsed.unit === "mm"
+            ? parsed.value
+            : maxMm
+          : maxMm;
+      validateNodeList(raw.items, scope, childAxis, depth + 1, childMaxMm - gapMm, `${nodeField}.items`);
       continue;
-    } else if (type === "yearly_overview") {
-      if (sec.columns !== undefined) {
-        const cols = assertPositiveNumber(sec.columns, `${prefix}.columns`);
-        if (!Number.isInteger(cols) || cols > 6) {
-          throw new Error(`Invalid config: "${prefix}.columns" must be an integer 1..6.`);
-        }
+    }
+
+    const blockType = raw.block as BlockType;
+    if (typeof blockType !== "string" || !(blockType in BLOCK_SCOPE)) {
+      throw new Error(
+        `Invalid config: unknown "${nodeField}.block" ${JSON.stringify(raw.block)} (valid blocks: ${Object.keys(BLOCK_SCOPE).join(", ")}).`,
+      );
+    }
+
+    const requiredScope = BLOCK_SCOPE[blockType];
+    if (!scopeAllows(scope, requiredScope)) {
+      throw new Error(
+        `Invalid config: "${nodeField}" uses block "${blockType}" which requires a "${requiredScope}" repeat loop.`,
+      );
+    }
+
+    const sizeStr = raw.size !== undefined ? String(raw.size) : defaultSizeForNode(raw);
+    const parsed = parseSize(sizeStr, `${nodeField}.size`);
+    if (parsed.unit === "mm") fixedSumMm += parsed.value;
+
+    validateTokens(raw.title as string | undefined, scope, `${nodeField}.title`);
+    validateTokens(raw.subtitle as string | undefined, scope, `${nodeField}.subtitle`);
+    validateTokens(raw.right as string | undefined, scope, `${nodeField}.right`);
+    validateTokens(raw.badge as string | undefined, scope, `${nodeField}.badge`);
+
+    if (blockType === "grid" && raw.style !== undefined && !VALID_GRID_STYLES.has(raw.style as GridStyle)) {
+      throw new Error(`Invalid config: invalid "${nodeField}.style" ${JSON.stringify(raw.style)}.`);
+    }
+    if (blockType === "grid" && raw.pitch_mm !== undefined) {
+      assertPositiveNumber(raw.pitch_mm, `${nodeField}.pitch_mm`);
+    }
+    if (blockType === "yearly_grid" && raw.columns !== undefined) {
+      const cols = assertPositiveNumber(raw.columns, `${nodeField}.columns`);
+      if (!Number.isInteger(cols) || cols > 6) {
+        throw new Error(`Invalid config: "${nodeField}.columns" must be an integer 1..6.`);
       }
-    } else if (type === "monthly_loop") {
-      if (!Array.isArray(sec.items) || sec.items.length === 0) {
-        throw new Error(`Invalid config: "${prefix}.items" must be a non-empty array.`);
-      }
-      for (let j = 0; j < sec.items.length; j++) {
-        const item = sec.items[j] as Record<string, unknown> | null;
-        const itemPrefix = `${prefix}.items[${j}]`;
-        if (!item || typeof item !== "object") {
-          throw new Error(`Invalid config: "${itemPrefix}" must be an object.`);
+    }
+    if (blockType === "checklist" && raw.rows !== undefined) {
+      assertPositiveNumber(raw.rows, `${nodeField}.rows`);
+    }
+    if ((blockType === "habit_month" || blockType === "habit_week") && raw.habits !== undefined && !Array.isArray(raw.habits)) {
+      throw new Error(`Invalid config: "${nodeField}.habits" must be an array of strings.`);
+    }
+  }
+
+  if (fixedSumMm > maxMm + 0.5) {
+    throw new Error(
+      `Invalid config: fixed sizes in "${field}" total ${fixedSumMm.toFixed(1)}mm, which exceeds the available ${maxMm.toFixed(1)}mm.`,
+    );
+  }
+
+  return nodes as LayoutNodeConfig[];
+}
+
+function validatePageTemplate(
+  entry: Record<string, unknown>,
+  scope: BlockScope,
+  availW: number,
+  availH: number,
+  field: string,
+): void {
+  validateTokens(entry.name as string | undefined, scope, `${field}.name`);
+  if (entry.count !== undefined) {
+    assertNonNegativeNumber(entry.count, `${field}.count`);
+  }
+  const hasSingle = entry.page !== undefined;
+  const hasSpread = entry.left !== undefined || entry.right !== undefined;
+  if (!hasSingle && !hasSpread) {
+    throw new Error(`Invalid config: "${field}" must define either "page" or "left"/"right".`);
+  }
+  if (hasSingle && hasSpread) {
+    throw new Error(`Invalid config: "${field}" cannot define both "page" and "left"/"right".`);
+  }
+  if (hasSingle) {
+    validateNodeList(entry.page, scope, "col", 1, availH, `${field}.page`);
+  } else {
+    if (!entry.left || !entry.right) {
+      throw new Error(`Invalid config: "${field}" must define both "left" and "right" for a 2-page spread.`);
+    }
+    validateNodeList(entry.left, scope, "col", 1, availH, `${field}.left`);
+    validateNodeList(entry.right, scope, "col", 1, availH, `${field}.right`);
+  }
+  void availW;
+}
+
+function validatePages(
+  rawPages: unknown,
+  availW: number,
+  availH: number,
+): PageEntryConfig[] {
+  if (!Array.isArray(rawPages) || rawPages.length === 0) {
+    throw new Error(`Invalid config: "pages" must be a non-empty array.`);
+  }
+
+  for (let i = 0; i < rawPages.length; i++) {
+    const entry = rawPages[i] as Record<string, unknown> | null;
+    const field = `pages[${i}]`;
+    if (!entry || typeof entry !== "object") {
+      throw new Error(`Invalid config: "${field}" must be an object.`);
+    }
+
+    const repeat = entry.repeat;
+    if (repeat === undefined) {
+      validatePageTemplate(entry, "any", availW, availH, field);
+    } else if (repeat === "weekly") {
+      validatePageTemplate(entry, "weekly", availW, availH, field);
+    } else if (repeat === "monthly") {
+      if (entry.items !== undefined) {
+        if (!Array.isArray(entry.items) || entry.items.length === 0) {
+          throw new Error(`Invalid config: "${field}.items" must be a non-empty array.`);
         }
-        if (item.type === "monthly_tracker") {
-          if (item.habits !== undefined && !Array.isArray(item.habits)) {
-            throw new Error(`Invalid config: "${itemPrefix}.habits" must be an array of strings.`);
+        for (let j = 0; j < entry.items.length; j++) {
+          const child = entry.items[j] as Record<string, unknown> | null;
+          const childField = `${field}.items[${j}]`;
+          if (!child || typeof child !== "object") {
+            throw new Error(`Invalid config: "${childField}" must be an object.`);
           }
-          if (item.blank_rows !== undefined) {
-            assertNonNegativeNumber(item.blank_rows, `${itemPrefix}.blank_rows`);
+          if (child.repeat === "weekly") {
+            validatePageTemplate(child, "weekly", availW, availH, childField);
+          } else if (child.repeat === undefined) {
+            validatePageTemplate(child, "monthly", availW, availH, childField);
+          } else {
+            throw new Error(
+              `Invalid config: "${childField}.repeat" must be "weekly" or omitted inside a monthly loop.`,
+            );
           }
-        } else if (item.type === "monthly_calendar") {
-          continue;
-        } else if (item.type === "weekly_hobonichi") {
-          if (item.right_page !== undefined) {
-            const rp = item.right_page as Record<string, unknown> | null;
-            if (!rp || typeof rp !== "object") {
-              throw new Error(`Invalid config: "${itemPrefix}.right_page" must be an object.`);
-            }
-            if (rp.layout !== undefined && !VALID_RIGHT_LAYOUTS.has(String(rp.layout))) {
-              throw new Error(
-                `Invalid config: "${itemPrefix}.right_page.layout" must be "grid", "split_tracker_notes", or "lined".`,
-              );
-            }
-            if (rp.mini_habits !== undefined && !Array.isArray(rp.mini_habits)) {
-              throw new Error(`Invalid config: "${itemPrefix}.right_page.mini_habits" must be an array.`);
-            }
-          }
-        } else {
-          throw new Error(
-            `Invalid config: unknown "${itemPrefix}.type" ${JSON.stringify(item.type)} (expected "monthly_tracker", "monthly_calendar", or "weekly_hobonichi").`,
-          );
         }
-      }
-    } else if (type === "notes") {
-      assertNonNegativeNumber(sec.count, `${prefix}.count`);
-      if (sec.grid_style !== undefined && !VALID_GRID_STYLES.has(sec.grid_style as GridStyle)) {
-        throw new Error(`Invalid config: invalid "${prefix}.grid_style" ${JSON.stringify(sec.grid_style)}.`);
+      } else {
+        validatePageTemplate(entry, "monthly", availW, availH, field);
       }
     } else {
       throw new Error(
-        `Invalid config: unknown "${prefix}.type" ${JSON.stringify(type)} (expected "cover", "yearly_overview", "monthly_loop", or "notes").`,
+        `Invalid config: "${field}.repeat" must be "monthly" or "weekly" (got ${JSON.stringify(repeat)}).`,
       );
     }
   }
 
-  return rawSections as SectionConfig[];
+  return rawPages as PageEntryConfig[];
+}
+
+export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
+  return [
+    {
+      name: "Cover",
+      page: [
+        {
+          block: "cover",
+          title: "Weekly Journal",
+          subtitle: "Hobonichi-Style Block Edition",
+          show_year: true,
+          size: "1fr",
+        },
+      ],
+    },
+    {
+      name: "{{year}} Overview",
+      page: [
+        { block: "header", title: "{{year}} Overview", right: "Tap a month" },
+        { block: "yearly_grid", columns: 3, size: "1fr" },
+      ],
+    },
+    {
+      repeat: "monthly",
+      items: [
+        {
+          name: "{{month_name}} {{year}} — Tracker",
+          left: [
+            {
+              block: "header",
+              title: "{{month_name}} {{year}}",
+              link_to: "overview",
+              next_link: "weeks",
+            },
+            {
+              block: "habit_month",
+              habits: ["Sleep 7h+", "Exercise", "Deep Work", "Read 20m", "Journal"],
+              blank_cols: 3,
+              size: "1fr",
+            },
+          ],
+          right: [
+            { block: "header", title: "{{month_name}} Focus", right: "Monthly Tracker" },
+            { block: "checklist", title: "TOP PRIORITIES", rows: 4, size: "38mm" },
+            { block: "grid", title: "NOTES & REFLECTION", style: gridStyle, size: "1fr" },
+          ],
+        },
+        {
+          repeat: "weekly",
+          name: "W{{iso_week}} ({{week_range}})",
+          left: [
+            {
+              block: "header",
+              title: "{{month_short}} {{year}} · {{week_range}}",
+              badge: "W{{iso_week}}",
+              link_to: "month",
+            },
+            { block: "week_days", size: "1fr" },
+            {
+              row: true,
+              size: "25mm",
+              gap: "4mm",
+              items: [
+                { block: "mini_calendar", size: "32mm" },
+                { block: "grid", title: "WEEKLY FOCUS", style: "lined", border: false, size: "1fr" },
+              ],
+            },
+          ],
+          right: [
+            { block: "header", title: "Notes & Tasks", link_to: "overview" },
+            { block: "grid", style: gridStyle, size: "1fr" },
+          ],
+        },
+      ],
+    },
+    {
+      name: "Notes",
+      count: 4,
+      page: [
+        {
+          block: "header",
+          title: "Notes",
+          right: "{{page_index}} / {{page_total}}",
+          link_to: "overview",
+        },
+        { block: "grid", style: gridStyle, size: "1fr" },
+      ],
+    },
+  ];
 }
 
 export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConfig {
@@ -421,10 +714,12 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     ),
   };
 
-  if (marginsMm.inner + marginsMm.outer >= widthMm - 20) {
+  const availW = widthMm - marginsMm.inner - marginsMm.outer;
+  const availH = heightMm - marginsMm.top - marginsMm.bottom;
+  if (availW < 20) {
     throw new Error(`Invalid config: horizontal margins leave less than 20mm printable width.`);
   }
-  if (marginsMm.top + marginsMm.bottom >= heightMm - 30) {
+  if (availH < 30) {
     throw new Error(`Invalid config: vertical margins leave less than 30mm printable height.`);
   }
 
@@ -463,33 +758,10 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     bookmarks: raw.goodnotes?.bookmarks ?? true,
   };
 
-  const defaultSections: SectionConfig[] = [
-    { type: "cover", title: "Weekly Journal", subtitle: "Hobonichi-Style Custom Edition", show_year: true },
-    { type: "yearly_overview", title: `${year} Overview`, columns: 3 },
-    {
-      type: "monthly_loop",
-      items: [
-        {
-          type: "monthly_tracker",
-          title: "Monthly Tracker",
-          habits: ["Sleep 7h+", "Exercise", "Read", "Journal", "Hydrate"],
-          blank_rows: 3,
-          show_goals_box: true,
-          show_notes_box: true,
-        },
-        {
-          type: "weekly_hobonichi",
-          show_week_number: true,
-          show_mini_calendar: true,
-          right_page: { layout: "grid", header_label: "Notes & Tasks" },
-        },
-      ],
-    },
-    { type: "notes", count: 4, title: "Notes", grid_style: gridStyle },
-  ];
-
-  const sections =
-    raw.sections !== undefined ? validateSections(raw.sections) : defaultSections;
+  const pages =
+    raw.pages !== undefined
+      ? validatePages(raw.pages, availW, availH)
+      : defaultPages(gridStyle);
 
   return {
     calendar: {
@@ -515,6 +787,6 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     },
     theme,
     goodnotes,
-    sections,
+    pages,
   };
 }

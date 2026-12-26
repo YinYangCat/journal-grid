@@ -1,59 +1,103 @@
-# Hobonichi Weeks–Style Custom Journal (Full Year)
-# Edit any value and press Ctrl+Enter to regenerate.
+# Hobonichi Weeks–Style Custom Journal (Full Year 2027)
+# Every page is built from composable blocks + `row` containers.
 
 calendar:
   year: 2027
-  week_start: monday # monday | sunday
+  week_start: monday
 
 paper:
-  preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
-  page_mode: single       # single | spread
+  preset: hobonichi-weeks
+  page_mode: single
 
 grid:
-  style: square # square | dot | lined | blank
+  style: square
   pitch_mm: 3.55
 
 theme:
-  accent: "#B84A39"          # Sundays & highlights
-  saturday_accent: "#466982" # Saturdays
+  accent: "#B84A39"
+  saturday_accent: "#466982"
   weekend_tint: "#F7F5F0"
 
 goodnotes:
   hyperlinks: true
   bookmarks: true
 
-sections:
-  - type: cover
-    title: Weekly Journal
-    subtitle: Custom Hobonichi Weeks Edition
-    show_year: true
+pages:
+  - name: Cover
+    page:
+      - block: cover
+        title: Weekly Journal
+        subtitle: Custom Hobonichi Weeks Edition
 
-  - type: yearly_overview
-    title: 2027 Overview
-    columns: 3
+  - name: "{{year}} Overview"
+    page:
+      - block: header
+        title: "{{year}} Overview"
+        right: Tap a month
+      - block: yearly_grid
+        columns: 3
+        size: 1fr
 
-  - type: monthly_loop
+  - repeat: monthly
     items:
-      - type: monthly_tracker
-        title: Monthly Tracker
-        habits:
-          - Sleep 7h+
-          - Exercise
-          - Deep Work
-          - Read 20m
-          - Journal
-        blank_rows: 3
-        show_goals_box: true
-        show_notes_box: true
+      - name: "{{month_name}} {{year}} — Tracker"
+        left:
+          - block: header
+            title: "{{month_name}} {{year}}"
+            link_to: overview
+            next_link: weeks
+          - block: habit_month
+            habits: [Sleep 7h+, Exercise, Deep Work, Read 20m, Journal]
+            blank_cols: 3
+            size: 1fr
+        right:
+          - block: header
+            title: "{{month_name}} Focus"
+            right: Monthly Tracker
+          - block: checklist
+            title: TOP PRIORITIES
+            rows: 4
+            size: 38mm
+          - block: grid
+            title: NOTES & REFLECTION
+            style: square
+            size: 1fr
 
-      - type: weekly_hobonichi
-        show_week_number: true
-        show_mini_calendar: true
-        right_page:
-          layout: grid # grid | split_tracker_notes | lined
-          header_label: Notes & Tasks
+      - repeat: weekly
+        name: "W{{iso_week}} ({{week_range}})"
+        left:
+          - block: header
+            title: "{{month_short}} {{year}} · {{week_range}}"
+            badge: "W{{iso_week}}"
+            link_to: month
+          - block: week_days
+            size: 1fr
+          - row: true
+            size: 25mm
+            gap: 4mm
+            items:
+              - block: mini_calendar
+                size: 32mm
+              - block: grid
+                title: WEEKLY FOCUS
+                style: lined
+                border: false
+                size: 1fr
+        right:
+          - block: header
+            title: Notes & Tasks
+            link_to: overview
+          - block: grid
+            style: square
+            size: 1fr
 
-  - type: notes
+  - name: Notes
     count: 8
-    title: Notes
-    grid_style: square
+    page:
+      - block: header
+        title: Notes
+        right: "{{page_index}} / {{page_total}}"
+        link_to: overview
+      - block: grid
+        style: square
+        size: 1fr

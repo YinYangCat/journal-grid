@@ -1,18 +1,23 @@
 import {
+  type ContainerNodeConfig,
   type GridStyle,
   type JournalConfig,
-  type MonthlyCalendarItemConfig,
-  type MonthlyTrackerItemConfig,
-  type WeeklyHobonichiItemConfig,
+  type LayoutNodeConfig,
+  type LeafBlockConfig,
+  type MonthlyLoopEntryConfig,
+  type PageTemplateConfig,
+  type ParsedSize,
+  parseGapMm,
+  parseSize,
   type WeekStart,
 } from "./schema.js";
 
 export interface PlannedDay {
-  iso: string; // YYYY-MM-DD
+  iso: string;
   year: number;
-  month: number; // 1..12
-  day: number; // 1..31
-  weekday: number; // 0=Sun .. 6=Sat
+  month: number;
+  day: number;
+  weekday: number; // 0=Sun..6=Sat
   day_short: string;
   month_short: string;
   is_weekend: boolean;
@@ -32,7 +37,7 @@ export interface MiniCalendarCell {
 
 export interface MiniCalendarMonth {
   year: number;
-  month: number; // 1..12
+  month: number;
   label: string;
   short_label: string;
   target_anchor: string | null;
@@ -41,89 +46,103 @@ export interface MiniCalendarMonth {
 }
 
 export interface PlannedWeek {
-  id: string; // e.g. "w-2027-01-04"
+  id: string;
   iso_week: number;
   owner_year: number;
-  owner_month: number; // 1..12
+  owner_month: number;
   start_iso: string;
   end_iso: string;
-  header_range: string; // e.g. "Jan 4 – 10"
+  header_range: string;
   days: PlannedDay[];
 }
 
-export type PlannedSpread =
+export type ResolvedNode =
+  | {
+      kind: "container";
+      axis: "row" | "col";
+      size: ParsedSize;
+      gap_mm: number;
+      items: ResolvedNode[];
+    }
   | {
       kind: "cover";
-      anchor: string;
-      bookmark: string;
+      size: ParsedSize;
       title: string;
       subtitle: string;
       year_label: string;
       date_range_label: string;
     }
   | {
-      kind: "yearly_overview";
-      anchor: string;
-      bookmark: string;
+      kind: "header";
+      size: ParsedSize;
       title: string;
+      right: string;
+      badge: string;
+      title_anchor: string | null;
+      overview_anchor: string | null;
+      next_anchor: string | null;
+      next_label: string;
+    }
+  | {
+      kind: "yearly_grid";
+      size: ParsedSize;
       columns: number;
       months: MiniCalendarMonth[];
     }
   | {
-      kind: "monthly_tracker";
-      anchor: string;
-      bookmark: string;
-      year: number;
-      month: number;
-      month_name: string;
-      month_short: string;
-      title: string;
+      kind: "month_grid";
+      size: ParsedSize;
+      calendar: MiniCalendarMonth;
+      half: "left" | "right" | "full";
+    }
+  | {
+      kind: "habit_month";
+      size: ParsedSize;
       days: PlannedDay[];
       habits: string[];
-      blank_rows: number;
-      show_goals_box: boolean;
-      show_notes_box: boolean;
-      first_week_anchor: string | null;
+      blank_cols: number;
     }
   | {
-      kind: "monthly_calendar";
-      anchor: string;
-      bookmark: string;
-      year: number;
-      month: number;
-      month_name: string;
-      month_short: string;
+      kind: "habit_week";
+      size: ParsedSize;
+      days: PlannedDay[];
+      habits: string[];
+    }
+  | {
+      kind: "week_days";
+      size: ParsedSize;
+      days: PlannedDay[];
+    }
+  | {
+      kind: "mini_calendar";
+      size: ParsedSize;
       calendar: MiniCalendarMonth;
-      show_notes_strip: boolean;
-      first_week_anchor: string | null;
     }
   | {
-      kind: "weekly_hobonichi";
-      anchor: string;
-      bookmark: string;
-      year: number;
-      month: number;
-      month_name: string;
-      month_short: string;
-      month_anchor: string | null;
-      week: PlannedWeek;
-      show_week_number: boolean;
-      mini_calendar: MiniCalendarMonth | null;
-      right_page: {
-        layout: "grid" | "split_tracker_notes" | "lined";
-        header_label: string;
-        mini_habits: string[];
-      };
-    }
-  | {
-      kind: "notes";
-      anchor: string;
-      bookmark: string;
+      kind: "checklist";
+      size: ParsedSize;
       title: string;
-      page_index: number;
-      total_pages: number;
-      grid_style: GridStyle;
+      rows: number;
+    }
+  | {
+      kind: "grid";
+      size: ParsedSize;
+      title: string;
+      style: GridStyle;
+      pitch_mm: number;
+      border: boolean;
     };
+
+export interface PlannedUnit {
+  kind: "single" | "spread";
+  anchor: string;
+  bookmark: string;
+  bookmark_level: number;
+  side: "left" | "right";
+  page?: ResolvedNode[];
+  left?: ResolvedNode[];
+  right?: ResolvedNode[];
+}
 
 export interface JournalPlan {
   meta: {
@@ -136,10 +155,7 @@ export interface JournalPlan {
   grid: JournalConfig["grid"];
   theme: JournalConfig["theme"];
   goodnotes: JournalConfig["goodnotes"];
-  nav: {
-    yearly_anchor: string | null;
-  };
-  spreads: PlannedSpread[];
+  units: PlannedUnit[];
 }
 
 export function parseIsoDate(iso: string): Date {
@@ -164,15 +180,15 @@ export function daysInMonth(year: number, month: number): number {
 
 export function getIsoWeek(dt: Date): { week: number; year: number } {
   const copy = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()));
-  const dayNum = copy.getUTCDay() || 7; // Mon=1 .. Sun=7
-  copy.setUTCDate(copy.getUTCDate() + 4 - dayNum); // Nearest Thursday
+  const dayNum = copy.getUTCDay() || 7;
+  copy.setUTCDate(copy.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(copy.getUTCFullYear(), 0, 1));
   const week = Math.ceil(((copy.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
   return { week, year: copy.getUTCFullYear() };
 }
 
 export function startOfWeek(dt: Date, weekStart: WeekStart): Date {
-  const dow = dt.getUTCDay(); // 0=Sun..6=Sat
+  const dow = dt.getUTCDay();
   const offset = weekStart === "monday" ? (dow + 6) % 7 : dow;
   return addDays(dt, -offset);
 }
@@ -229,13 +245,7 @@ export function buildMiniCalendar(
 
   const cells: MiniCalendarCell[] = [];
   for (let i = 0; i < leadingBlanks; i++) {
-    cells.push({
-      day: null,
-      iso: null,
-      is_weekend: false,
-      is_saturday: false,
-      is_sunday: false,
-    });
+    cells.push({ day: null, iso: null, is_weekend: false, is_saturday: false, is_sunday: false });
   }
 
   for (let day = 1; day <= totalDays; day++) {
@@ -253,13 +263,7 @@ export function buildMiniCalendar(
   }
 
   while (cells.length % 7 !== 0) {
-    cells.push({
-      day: null,
-      iso: null,
-      is_weekend: false,
-      is_saturday: false,
-      is_sunday: false,
-    });
+    cells.push({ day: null, iso: null, is_weekend: false, is_saturday: false, is_sunday: false });
   }
 
   const weeks: MiniCalendarCell[][] = [];
@@ -301,7 +305,7 @@ export function listMonthsInRange(startIso: string, endIso: string): Array<{ yea
 export function buildWeeksForRange(
   config: JournalConfig,
   months: Array<{ year: number; month: number }>,
-): Map<string, PlannedWeek[]> {
+): { byMonth: Map<string, PlannedWeek[]>; allWeeks: PlannedWeek[] } {
   const startIso = config.calendar.start_date!;
   const endIso = config.calendar.end_date!;
   const firstWeekStart = startOfWeek(parseIsoDate(startIso), config.calendar.week_start);
@@ -315,6 +319,7 @@ export function buildWeeksForRange(
   for (const m of months) {
     byMonth.set(monthKey(m.year, m.month), []);
   }
+  const allWeeks: PlannedWeek[] = [];
 
   for (let cursor = firstWeekStart; cursor <= lastDate; cursor = addDays(cursor, 7)) {
     const days: PlannedDay[] = [];
@@ -357,20 +362,205 @@ export function buildWeeksForRange(
     };
 
     byMonth.get(key)!.push(plannedWeek);
+    allWeeks.push(plannedWeek);
   }
 
-  return byMonth;
+  return { byMonth, allWeeks };
+}
+
+interface ExpandContext {
+  config: JournalConfig;
+  months: Array<{ year: number; month: number }>;
+  overviewAnchor: string;
+  month?: { year: number; month: number; firstWeekAnchor: string | null };
+  week?: PlannedWeek;
+  pageIndex: number;
+  pageTotal: number;
+}
+
+function interpolate(template: string | undefined, ctx: ExpandContext): string {
+  if (!template) return "";
+  const startIso = ctx.config.calendar.start_date!;
+  const endIso = ctx.config.calendar.end_date!;
+  const year = ctx.month?.year ?? ctx.week?.owner_year ?? ctx.config.calendar.year;
+  const monthIdx = (ctx.month?.month ?? ctx.week?.owner_month ?? 1) - 1;
+  const vars: Record<string, string> = {
+    year: String(year),
+    date_range: `${startIso} to ${endIso}`,
+    page_index: String(ctx.pageIndex),
+    page_total: String(ctx.pageTotal),
+    month_name: ctx.config.calendar.month_names[monthIdx] ?? "",
+    month_short: ctx.config.calendar.month_short_names[monthIdx] ?? "",
+    week_range: ctx.week?.header_range ?? "",
+    iso_week: ctx.week ? String(ctx.week.iso_week).padStart(2, "0") : "",
+  };
+  return template.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (_, k: string) => vars[k] ?? "");
+}
+
+function isContainer(node: LayoutNodeConfig): node is ContainerNodeConfig {
+  return "row" in node || "col" in node;
+}
+
+function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
+  if (isContainer(node)) {
+    const axis = node.row ? "row" : "col";
+    return {
+      kind: "container",
+      axis,
+      size: parseSize(node.size ?? "1fr", "size"),
+      gap_mm: parseGapMm(node.gap, "gap"),
+      items: node.items.map((child) => resolveNode(child, ctx)),
+    };
+  }
+
+  const b = node as LeafBlockConfig;
+  const size = parseSize(b.size ?? (b.block === "header" ? "7.5mm" : "1fr"), "size");
+  const startIso = ctx.config.calendar.start_date!;
+  const endIso = ctx.config.calendar.end_date!;
+
+  switch (b.block) {
+    case "cover": {
+      const sy = parseIsoDate(startIso).getUTCFullYear();
+      const ey = parseIsoDate(endIso).getUTCFullYear();
+      return {
+        kind: "cover",
+        size,
+        title: interpolate(b.title ?? "Weekly Journal", ctx),
+        subtitle: interpolate(b.subtitle ?? "", ctx),
+        year_label: b.show_year === false ? "" : sy === ey ? String(sy) : `${sy}–${ey}`,
+        date_range_label: `${startIso} to ${endIso}`,
+      };
+    }
+    case "header": {
+      const mAnchor = ctx.month ? monthAnchor(ctx.month.year, ctx.month.month) : null;
+      return {
+        kind: "header",
+        size,
+        title: interpolate(b.title ?? "", ctx),
+        right: interpolate(b.right ?? "", ctx),
+        badge: interpolate(b.badge ?? "", ctx),
+        title_anchor: b.link_to === "month" ? mAnchor : null,
+        overview_anchor: b.link_to === "overview" ? ctx.overviewAnchor : null,
+        next_anchor:
+          b.next_link === "weeks" || b.link_to === "weeks"
+            ? (ctx.month?.firstWeekAnchor ?? null)
+            : null,
+        next_label: "Weeks →",
+      };
+    }
+    case "yearly_grid": {
+      return {
+        kind: "yearly_grid",
+        size,
+        columns: b.columns ?? 3,
+        months: ctx.months.map(({ year, month }) => buildMiniCalendar(year, month, ctx.config)),
+      };
+    }
+    case "month_grid": {
+      const y = ctx.month!.year;
+      const m = ctx.month!.month;
+      return {
+        kind: "month_grid",
+        size,
+        calendar: buildMiniCalendar(y, m, ctx.config),
+        half: b.half ?? "full",
+      };
+    }
+    case "habit_month": {
+      const y = ctx.month!.year;
+      const m = ctx.month!.month;
+      const total = daysInMonth(y, m);
+      const days: PlannedDay[] = [];
+      for (let d = 1; d <= total; d++) {
+        days.push(makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, startIso, endIso));
+      }
+      return {
+        kind: "habit_month",
+        size,
+        days,
+        habits: b.habits ?? [],
+        blank_cols: b.blank_cols ?? 3,
+      };
+    }
+    case "habit_week": {
+      return {
+        kind: "habit_week",
+        size,
+        days: ctx.week!.days,
+        habits: b.habits ?? ["Sleep", "Exercise", "Read"],
+      };
+    }
+    case "week_days": {
+      return {
+        kind: "week_days",
+        size,
+        days: ctx.week!.days,
+      };
+    }
+    case "mini_calendar": {
+      const wk = ctx.week!;
+      const highlight = new Set(wk.days.map((d) => d.iso));
+      return {
+        kind: "mini_calendar",
+        size,
+        calendar: buildMiniCalendar(wk.owner_year, wk.owner_month, ctx.config, highlight),
+      };
+    }
+    case "checklist": {
+      return {
+        kind: "checklist",
+        size,
+        title: interpolate(b.title ?? "", ctx),
+        rows: b.rows ?? 4,
+      };
+    }
+    case "grid": {
+      return {
+        kind: "grid",
+        size,
+        title: interpolate(b.title ?? "", ctx),
+        style: b.style ?? ctx.config.grid.style,
+        pitch_mm: b.pitch_mm ?? ctx.config.grid.pitch_mm,
+        border: b.border ?? true,
+      };
+    }
+  }
+}
+
+function sanitizeNodeAnchors(node: ResolvedNode, validAnchors: Set<string>): void {
+  const safe = (a: string | null): string | null => (a && validAnchors.has(a) ? a : null);
+  if (node.kind === "container") {
+    for (const child of node.items) sanitizeNodeAnchors(child, validAnchors);
+  } else if (node.kind === "header") {
+    node.title_anchor = safe(node.title_anchor);
+    node.overview_anchor = safe(node.overview_anchor);
+    node.next_anchor = safe(node.next_anchor);
+  } else if (node.kind === "yearly_grid") {
+    for (const m of node.months) m.target_anchor = safe(m.target_anchor);
+  } else if (node.kind === "month_grid" || node.kind === "mini_calendar") {
+    node.calendar.target_anchor = safe(node.calendar.target_anchor);
+  }
+}
+
+function containsBlock(nodes: LayoutNodeConfig[] | undefined, type: string): boolean {
+  if (!nodes) return false;
+  for (const n of nodes) {
+    if (isContainer(n)) {
+      if (containsBlock(n.items, type)) return true;
+    } else if (n.block === type) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function buildJournalPlan(config: JournalConfig): JournalPlan {
   const startIso = config.calendar.start_date!;
   const endIso = config.calendar.end_date!;
   const months = listMonthsInRange(startIso, endIso);
-  const weeksByMonth = buildWeeksForRange(config, months);
+  const { byMonth, allWeeks } = buildWeeksForRange(config, months);
 
-  const spreads: PlannedSpread[] = [];
-  let yearlyAnchor: string | null = null;
-
+  const units: PlannedUnit[] = [];
   const usedAnchors = new Map<string, number>();
   const uniqueAnchor = (base: string): string => {
     const count = usedAnchors.get(base) ?? 0;
@@ -378,158 +568,142 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     return count === 0 ? base : `${base}-${count + 1}`;
   };
 
-  for (const section of config.sections) {
-    if (section.type === "cover") {
-      const startYear = parseIsoDate(startIso).getUTCFullYear();
-      const endYear = parseIsoDate(endIso).getUTCFullYear();
-      const yearLabel =
-        section.show_year === false
-          ? ""
-          : startYear === endYear
-            ? String(startYear)
-            : `${startYear}–${endYear}`;
-      spreads.push({
-        kind: "cover",
-        anchor: uniqueAnchor("cover"),
-        bookmark: section.title ?? "Cover",
-        title: section.title ?? "Weekly Journal",
-        subtitle: section.subtitle ?? "",
-        year_label: yearLabel,
-        date_range_label: `${startIso} to ${endIso}`,
-      });
-    } else if (section.type === "yearly_overview") {
-      const anchor = uniqueAnchor("yearly-overview");
-      if (!yearlyAnchor) yearlyAnchor = anchor;
-      spreads.push({
-        kind: "yearly_overview",
-        anchor,
-        bookmark: section.title ?? `${config.calendar.year} Overview`,
-        title: section.title ?? `${config.calendar.year} Overview`,
-        columns: section.columns ?? 3,
-        months: months.map(({ year, month }) => buildMiniCalendar(year, month, config)),
-      });
-    } else if (section.type === "monthly_loop") {
-      const hasWeeklyInLoop = section.items.some((it) => it.type === "weekly_hobonichi");
+  let overviewAnchor = "overview";
+  let overviewAssigned = false;
+
+  const emitTemplate = (
+    tpl: PageTemplateConfig,
+    ctx: ExpandContext,
+    anchorBase: string,
+    bookmarkLevel: number,
+  ) => {
+    const count = tpl.count !== undefined ? Math.max(0, Math.floor(tpl.count)) : 1;
+    for (let i = 1; i <= count; i++) {
+      const iterCtx: ExpandContext = { ...ctx, pageIndex: i, pageTotal: count };
+      const isOverview =
+        !overviewAssigned &&
+        (containsBlock(tpl.page, "yearly_grid") ||
+          containsBlock(tpl.left, "yearly_grid") ||
+          containsBlock(tpl.right, "yearly_grid"));
+
+      const rawBase = isOverview ? overviewAnchor : count > 1 ? `${anchorBase}-${i}` : anchorBase;
+      const anchor = uniqueAnchor(rawBase);
+      if (isOverview) {
+        overviewAnchor = anchor;
+        overviewAssigned = true;
+      }
+
+      const bookmark = i === 1 || count === 1 ? interpolate(tpl.name ?? "", iterCtx) : "";
+      if (tpl.page) {
+        units.push({
+          kind: "single",
+          anchor,
+          bookmark,
+          bookmark_level: bookmarkLevel,
+          side: i % 2 === 1 ? "right" : "left",
+          page: tpl.page.map((n) => resolveNode(n, iterCtx)),
+        });
+      } else {
+        units.push({
+          kind: "spread",
+          anchor,
+          bookmark,
+          bookmark_level: bookmarkLevel,
+          side: "left",
+          left: tpl.left!.map((n) => resolveNode(n, iterCtx)),
+          right: tpl.right!.map((n) => resolveNode(n, iterCtx)),
+        });
+      }
+    }
+  };
+
+  for (let idx = 0; idx < config.pages.length; idx++) {
+    const entry = config.pages[idx]!;
+    const repeat = "repeat" in entry ? entry.repeat : undefined;
+
+    if (repeat === undefined) {
+      emitTemplate(
+        entry,
+        { config, months, overviewAnchor, pageIndex: 1, pageTotal: 1 },
+        `page-${idx + 1}`,
+        1,
+      );
+    } else if (repeat === "weekly") {
+      for (const week of allWeeks) {
+        emitTemplate(
+          entry,
+          {
+            config,
+            months,
+            overviewAnchor,
+            month: { year: week.owner_year, month: week.owner_month, firstWeekAnchor: week.id },
+            week,
+            pageIndex: 1,
+            pageTotal: 1,
+          },
+          week.id,
+          2,
+        );
+      }
+    } else if (repeat === "monthly") {
+      const mEntry = entry as MonthlyLoopEntryConfig;
+      const items = mEntry.items ?? [mEntry];
       for (const { year, month } of months) {
-        const mName = config.calendar.month_names[month - 1] ?? "";
-        const mShort = config.calendar.month_short_names[month - 1] ?? "";
+        const mWeeks = byMonth.get(monthKey(year, month)) ?? [];
+        const firstWeekAnchor = mWeeks[0]?.id ?? null;
         const mAnchor = monthAnchor(year, month);
-        const mWeeks = weeksByMonth.get(monthKey(year, month)) ?? [];
-        const firstWeekAnchor = hasWeeklyInLoop ? (mWeeks[0]?.id ?? null) : null;
+        let claimedMonthAnchor = false;
 
-        let assignedMonthAnchor = false;
-        const claimAnchor = (fallback: string): string => {
-          if (!assignedMonthAnchor) {
-            assignedMonthAnchor = true;
-            return uniqueAnchor(mAnchor);
-          }
-          return uniqueAnchor(fallback);
-        };
-
-        for (const item of section.items) {
-          if (item.type === "monthly_tracker") {
-            const cfg = item as MonthlyTrackerItemConfig;
-            const totalDays = daysInMonth(year, month);
-            const days: PlannedDay[] = [];
-            for (let d = 1; d <= totalDays; d++) {
-              days.push(makePlannedDay(new Date(Date.UTC(year, month - 1, d)), config, startIso, endIso));
-            }
-            spreads.push({
-              kind: "monthly_tracker",
-              anchor: claimAnchor(`${mAnchor}-tracker`),
-              bookmark: `${mName} ${year} — ${cfg.title ?? "Tracker"}`,
-              year,
-              month,
-              month_name: mName,
-              month_short: mShort,
-              title: cfg.title ?? "Monthly Tracker",
-              days,
-              habits: cfg.habits ?? [],
-              blank_rows: cfg.blank_rows ?? 4,
-              show_goals_box: cfg.show_goals_box ?? true,
-              show_notes_box: cfg.show_notes_box ?? true,
-              first_week_anchor: firstWeekAnchor,
-            });
-          } else if (item.type === "monthly_calendar") {
-            const cfg = item as MonthlyCalendarItemConfig;
-            spreads.push({
-              kind: "monthly_calendar",
-              anchor: claimAnchor(`${mAnchor}-cal`),
-              bookmark: `${mName} ${year} — Calendar`,
-              year,
-              month,
-              month_name: mName,
-              month_short: mShort,
-              calendar: buildMiniCalendar(year, month, config),
-              show_notes_strip: cfg.show_notes_strip ?? true,
-              first_week_anchor: firstWeekAnchor,
-            });
-          } else if (item.type === "weekly_hobonichi") {
-            const cfg = item as WeeklyHobonichiItemConfig;
+        for (let j = 0; j < items.length; j++) {
+          const item = items[j]!;
+          const itemRepeat = "repeat" in item ? item.repeat : undefined;
+          if (itemRepeat === "weekly") {
             for (const week of mWeeks) {
-              const highlight = new Set(week.days.map((d) => d.iso));
-              spreads.push({
-                kind: "weekly_hobonichi",
-                anchor: assignedMonthAnchor ? uniqueAnchor(week.id) : claimAnchor(week.id),
-                bookmark: `W${String(week.iso_week).padStart(2, "0")} (${week.header_range})`,
-                year,
-                month,
-                month_name: mName,
-                month_short: mShort,
-                month_anchor: mAnchor,
-                week,
-                show_week_number: cfg.show_week_number ?? true,
-                mini_calendar:
-                  cfg.show_mini_calendar === false
-                    ? null
-                    : buildMiniCalendar(year, month, config, highlight),
-                right_page: {
-                  layout: cfg.right_page?.layout ?? "grid",
-                  header_label: cfg.right_page?.header_label ?? "Notes & Tasks",
-                  mini_habits: cfg.right_page?.mini_habits ?? [],
+              const base = claimedMonthAnchor ? week.id : ((claimedMonthAnchor = true), mAnchor);
+              emitTemplate(
+                item,
+                {
+                  config,
+                  months,
+                  overviewAnchor,
+                  month: { year, month, firstWeekAnchor },
+                  week,
+                  pageIndex: 1,
+                  pageTotal: 1,
                 },
-              });
+                base,
+                2,
+              );
             }
+          } else {
+            const base = claimedMonthAnchor
+              ? `${mAnchor}-${j + 1}`
+              : ((claimedMonthAnchor = true), mAnchor);
+            emitTemplate(
+              item,
+              {
+                config,
+                months,
+                overviewAnchor,
+                month: { year, month, firstWeekAnchor },
+                pageIndex: 1,
+                pageTotal: 1,
+              },
+              base,
+              1,
+            );
           }
         }
-      }
-    } else if (section.type === "notes") {
-      const count = Math.max(0, Math.floor(section.count));
-      for (let i = 1; i <= count; i++) {
-        spreads.push({
-          kind: "notes",
-          anchor: uniqueAnchor(`notes-${i}`),
-          bookmark: i === 1 ? (section.title ?? "Notes") : "",
-          title: section.title ?? "Notes",
-          page_index: i,
-          total_pages: count,
-          grid_style: section.grid_style ?? config.grid.style,
-        });
       }
     }
   }
 
-  // Guarantee every hyperlink target points to an actual emitted anchor (prevents Typst missing-label errors).
-  const validAnchors = new Set(spreads.map((s) => s.anchor));
-  const safeAnchor = (target: string | null): string | null =>
-    target && validAnchors.has(target) ? target : null;
-
-  for (const spread of spreads) {
-    if (spread.kind === "yearly_overview") {
-      for (const m of spread.months) {
-        m.target_anchor = safeAnchor(m.target_anchor);
-      }
-    } else if (spread.kind === "monthly_tracker" || spread.kind === "monthly_calendar") {
-      spread.first_week_anchor = safeAnchor(spread.first_week_anchor);
-      if (spread.kind === "monthly_calendar") {
-        spread.calendar.target_anchor = safeAnchor(spread.calendar.target_anchor);
-      }
-    } else if (spread.kind === "weekly_hobonichi") {
-      spread.month_anchor = safeAnchor(spread.month_anchor);
-      if (spread.mini_calendar) {
-        spread.mini_calendar.target_anchor = safeAnchor(spread.mini_calendar.target_anchor);
-      }
-    }
+  // Guarantee every hyperlink target resolves to a real anchor in the document.
+  const validAnchors = new Set(units.map((u) => u.anchor));
+  for (const unit of units) {
+    if (unit.page) unit.page.forEach((n) => sanitizeNodeAnchors(n, validAnchors));
+    if (unit.left) unit.left.forEach((n) => sanitizeNodeAnchors(n, validAnchors));
+    if (unit.right) unit.right.forEach((n) => sanitizeNodeAnchors(n, validAnchors));
   }
 
   return {
@@ -543,9 +717,6 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     grid: config.grid,
     theme: config.theme,
     goodnotes: config.goodnotes,
-    nav: {
-      yearly_anchor: safeAnchor(yearlyAnchor),
-    },
-    spreads,
+    units,
   };
 }

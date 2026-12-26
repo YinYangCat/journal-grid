@@ -1,5 +1,6 @@
-# 1-Month Pilot Preset (fast visual iteration)
-# Includes every module: cover, yearly overview, monthly tracker, monthly calendar, weekly, notes.
+# 1-Month Pilot — Block-Grid Journal Blueprint
+# Every page is a vertical list of blocks. Use `row: true` to split horizontally.
+# Sizes use `mm` (fixed) or `fr` (share of leftover space). Press Ctrl+Enter to render.
 
 calendar:
   year: 2027
@@ -8,52 +9,120 @@ calendar:
   week_start: monday
 
 paper:
-  preset: hobonichi-weeks
-  page_mode: single
+  preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
+  page_mode: single       # single | spread
 
 grid:
-  style: square
+  style: square           # square | dot | lined | blank
   pitch_mm: 3.55
+
+theme:
+  accent: "#B84A39"
+  saturday_accent: "#466982"
+  weekend_tint: "#F7F5F0"
 
 goodnotes:
   hyperlinks: true
   bookmarks: true
 
-sections:
-  - type: cover
-    title: Weekly Journal
-    subtitle: 1-Month Pilot · Hobonichi Weeks Slim
-    show_year: true
+pages:
+  - name: Cover
+    page:
+      - block: cover
+        title: Weekly Journal
+        subtitle: 1-Month Pilot · Block-Grid Edition
 
-  - type: yearly_overview
-    title: Pilot Overview
-    columns: 2
+  - name: "{{year}} Overview"
+    page:
+      - block: header
+        title: "{{year}} Overview"
+        right: Tap a month
+      - block: yearly_grid
+        columns: 2
+        size: 1fr
 
-  - type: monthly_loop
+  - repeat: monthly
     items:
-      - type: monthly_tracker
-        title: Monthly Tracker
-        habits:
-          - Sleep 7h+
-          - Exercise
-          - Deep Work
-          - Read 20m
-          - Journal
-        blank_rows: 3
-        show_goals_box: true
-        show_notes_box: true
+      - name: "{{month_name}} {{year}} — Tracker"
+        left:
+          - block: header
+            title: "{{month_name}} {{year}}"
+            link_to: overview
+            next_link: weeks
+          - block: habit_month
+            habits: [Sleep 7h+, Exercise, Deep Work, Read 20m, Journal]
+            blank_cols: 3
+            size: 1fr
+        right:
+          - block: header
+            title: "{{month_name}} Focus"
+            right: Monthly Tracker
+          - block: checklist
+            title: TOP PRIORITIES
+            rows: 4
+            size: 38mm
+          - block: grid
+            title: NOTES & REFLECTION
+            style: square
+            size: 1fr
 
-      - type: monthly_calendar
-        show_notes_strip: true
+      - name: "{{month_name}} {{year}} — Calendar"
+        left:
+          - block: header
+            title: "{{month_name}} {{year}}"
+          - block: month_grid
+            half: left
+            size: 1fr
+        right:
+          - block: header
+            title: Monthly Calendar
+            next_link: weeks
+          - block: month_grid
+            half: right
+            size: 1fr
+          - block: grid
+            title: MONTHLY NOTES
+            style: dot
+            size: 34mm
 
-      - type: weekly_hobonichi
-        show_week_number: true
-        show_mini_calendar: true
-        right_page:
-          layout: grid
-          header_label: Notes & Tasks
+      - repeat: weekly
+        name: "W{{iso_week}} ({{week_range}})"
+        left:
+          - block: header
+            title: "{{month_short}} {{year}} · {{week_range}}"
+            badge: "W{{iso_week}}"
+            link_to: month
+          - block: week_days
+            size: 1fr
+          - row: true
+            size: 25mm
+            gap: 4mm
+            items:
+              - block: mini_calendar
+                size: 32mm
+              - block: grid
+                title: WEEKLY FOCUS
+                style: lined
+                border: false
+                size: 1fr
+        right:
+          - block: header
+            title: Notes & Tasks
+            link_to: overview
+          - block: habit_week
+            habits: [Water, Stretch, Read]
+            size: 24mm
+          - block: grid
+            style: square
+            size: 1fr
 
-  - type: notes
+  - name: Notes
     count: 2
-    title: Notes
-    grid_style: square
+    page:
+      - block: header
+        title: Notes
+        right: "{{page_index}} / {{page_total}}"
+        link_to: overview
+      - block: grid
+        style: square
+        size: 1fr

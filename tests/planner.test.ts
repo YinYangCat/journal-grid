@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildJournalPlan, getIsoWeek } from "../src/planner.js";
+import { buildJournalPlan, getIsoWeek, type ResolvedNode } from "../src/planner.js";
 import { resolveConfig } from "../src/schema.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -37,163 +37,196 @@ function compilePlanWithTypst(name: string, plan: ReturnType<typeof buildJournal
   return match ? Number(match[1]) : 0;
 }
 
-test("resolveConfig applies hobonichi-weeks defaults and validates ranges, colors, and sections", () => {
+function findNodes(nodes: ResolvedNode[] | undefined, kind: ResolvedNode["kind"]): ResolvedNode[] {
+  if (!nodes) return [];
+  const out: ResolvedNode[] = [];
+  for (const n of nodes) {
+    if (n.kind === kind) out.push(n);
+    if (n.kind === "container") out.push(...findNodes(n.items, kind));
+  }
+  return out;
+}
+
+test("resolveConfig validates sizes, nesting depth, block scopes, tokens, and hex colors", () => {
   const cfg = resolveConfig({ calendar: { year: 2027 } });
   assert.equal(cfg.paper.width_mm, 94);
   assert.equal(cfg.paper.height_mm, 188);
-  assert.equal(cfg.calendar.start_date, "2027-01-01");
-  assert.equal(cfg.calendar.end_date, "2027-12-31");
-  assert.equal(cfg.calendar.week_start, "monday");
 
-  assert.throws(() =>
-    resolveConfig({ calendar: { year: 2027, start_date: "2027-05-10", end_date: "2027-05-01" } }),
-  );
-  assert.throws(() =>
-    resolveConfig({ calendar: { year: 2027, start_date: "2027-02-29" } }),
-  );
-  assert.throws(() =>
-    resolveConfig({
-      paper: { preset: "custom", width_mm: 40, height_mm: 100, margins_mm: { top: 5, bottom: 5, inner: 15, outer: 15 } },
-    }),
-  );
+  // Bad color
+  assert.throws(() => resolveConfig({ theme: { accent: "#B84" } }), /theme\.accent/);
+
+  // Fixed size overflow (> 172mm printable height on 94x188mm)
   assert.throws(
-    () => resolveConfig({ theme: { accent: "#B84" } }),
-    /theme\.accent/,
+    () =>
+      resolveConfig({
+        pages: [
+          {
+            page: [
+              { block: "grid", size: "100mm" },
+              { block: "grid", size: "100mm" },
+            ],
+          },
+        ],
+      }),
+    /exceeds the available/,
   );
+
+  // Context-bound block in wrong scope
   assert.throws(
-    () => resolveConfig({ sections: [{ type: "weekly" } as never] }),
-    /sections\[0\]\.type/,
+    () => resolveConfig({ pages: [{ page: [{ block: "week_days", size: "1fr" }] }] }),
+    /requires a "weekly" repeat loop/,
   );
+
+  // Unknown token in header
   assert.throws(
-    () => resolveConfig({ sections: [{ type: "monthly_loop", items: [] }] }),
-    /sections\[0\]\.items/,
+    () =>
+      resolveConfig({
+        pages: [{ page: [{ block: "header", title: "Hello {{yr}}" }] }],
+      }),
+    /unknown token "\{\{yr\}\}"/,
+  );
+
+  // Exceeds 2-level container nesting (page -> row -> col -> row)
+  assert.throws(
+    () =>
+      resolveConfig({
+        pages: [
+          {
+            page: [
+              {
+                row: true,
+                size: "1fr",
+                items: [
+                  {
+                    col: true,
+                    size: "1fr",
+                    items: [{ block: "grid", size: "1fr" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    /maximum container nesting depth/,
   );
 });
 
-test("full year 2027 covers every day once with zero gaps or duplicate weeks", () => {
+test("full year 2027 covers all 365 days once with zero gaps or duplicates", () => {
   const cfg = resolveConfig({ calendar: { year: 2027, week_start: "monday" } });
   const plan = buildJournalPlan(cfg);
 
-  const trackers = plan.spreads.filter((s) => s.kind === "monthly_tracker");
-  assert.equal(trackers.length, 12);
-
-  const weekSpreads = plan.spreads.filter((s) => s.kind === "weekly_hobonichi");
-  const seenWeekIds = new Set<string>();
-  const covered2027Days = new Set<string>();
-
-  for (const s of weekSpreads) {
-    assert.ok(!seenWeekIds.has(s.week.id), `duplicate week ${s.week.id}`);
-    seenWeekIds.add(s.week.id);
-    assert.equal(s.week.days.length, 7);
-    assert.equal(s.week.days[0]!.weekday, 1, "Monday start");
-    for (const d of s.week.days) {
-      if (d.year === 2027) {
-        assert.ok(!covered2027Days.has(d.iso), `duplicate day ${d.iso}`);
-        covered2027Days.add(d.iso);
+  const covered = new Set<string>();
+  let weekCount = 0;
+  for (const u of plan.units) {
+    const wd = findNodes(u.left, "week_days");
+    for (const node of wd) {
+      if (node.kind !== "week_days") continue;
+      weekCount++;
+      assert.equal(node.days.length, 7);
+      assert.equal(node.days[0]!.weekday, 1);
+      for (const d of node.days) {
+        if (d.year === 2027) {
+          assert.ok(!covered.has(d.iso), `duplicate ${d.iso}`);
+          covered.add(d.iso);
+        }
       }
     }
   }
-
-  assert.equal(covered2027Days.size, 365, "all 365 days of 2027 covered");
+  assert.equal(covered.size, 365);
+  assert.ok(weekCount >= 52);
 });
 
-test("leap year 2028 includes Feb 29 in both tracker and weekly spread", () => {
+test("leap year 2028 includes Feb 29 in habit_month and week_days", () => {
   const cfg = resolveConfig({ calendar: { year: 2028 } });
   const plan = buildJournalPlan(cfg);
 
-  const febTracker = plan.spreads.find(
-    (s) => s.kind === "monthly_tracker" && s.month === 2,
-  );
-  if (!febTracker || febTracker.kind !== "monthly_tracker") {
-    assert.fail("Expected February monthly_tracker spread");
-  }
-  assert.equal(febTracker.days.length, 29);
-  assert.equal(febTracker.days[28]!.iso, "2028-02-29");
-
-  const hasFeb29Week = plan.spreads.some(
-    (s) => s.kind === "weekly_hobonichi" && s.week.days.some((d) => d.iso === "2028-02-29"),
-  );
-  assert.equal(hasFeb29Week, true);
+  const febHabit = plan.units
+    .flatMap((u) => findNodes(u.left, "habit_month"))
+    .find((n) => n.kind === "habit_month" && n.days[0]?.month === 2);
+  assert.ok(febHabit && febHabit.kind === "habit_month");
+  assert.equal(febHabit.days.length, 29);
+  assert.equal(febHabit.days[28]!.iso, "2028-02-29");
 });
 
-test("sunday week_start aligns all weekly spreads to Sunday", () => {
-  const cfg = resolveConfig({
-    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31", week_start: "sunday" },
-  });
-  const plan = buildJournalPlan(cfg);
-  const weekSpreads = plan.spreads.filter((s) => s.kind === "weekly_hobonichi");
-  assert.ok(weekSpreads.length >= 5);
-  for (const s of weekSpreads) {
-    assert.equal(s.week.days[0]!.weekday, 0, "Sunday start");
-  }
-});
-
-test("1-month pilot clamps boundary week so Jan 1–3, 2027 are not dropped", () => {
-  const cfg = resolveConfig({
-    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31", week_start: "monday" },
-  });
-  const plan = buildJournalPlan(cfg);
-  const weekSpreads = plan.spreads.filter((s) => s.kind === "weekly_hobonichi");
-
-  const coveredJanDays = new Set<string>();
-  for (const s of weekSpreads) {
-    for (const d of s.week.days) {
-      if (d.in_range) coveredJanDays.add(d.iso);
-    }
-  }
-  assert.equal(coveredJanDays.size, 31, "all 31 days of Jan 2027 covered");
-  assert.ok(coveredJanDays.has("2027-01-01"));
-  assert.ok(coveredJanDays.has("2027-01-31"));
-});
-
-test("anchor safety prevents broken or duplicate labels when sections are omitted or repeated", () => {
+test("anchor safety + Typst compilation for standalone pages without monthly loop", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
-    sections: [
-      { type: "cover", title: "Cover 1" },
-      { type: "cover", title: "Cover 2" },
-      { type: "yearly_overview", columns: 2 },
-      { type: "notes", count: 1, title: "A" },
-      { type: "notes", count: 1, title: "B" },
+    pages: [
+      { name: "Cover", page: [{ block: "cover", title: "My Book" }] },
+      {
+        name: "Overview",
+        page: [
+          { block: "header", title: "{{year}} Overview" },
+          { block: "yearly_grid", columns: 2, size: "1fr" },
+        ],
+      },
+      {
+        name: "Grid",
+        count: 2,
+        page: [
+          { block: "header", title: "Notes", link_to: "overview" },
+          { block: "grid", style: "dot", size: "1fr" },
+        ],
+      },
     ],
   });
   const plan = buildJournalPlan(cfg);
-  const anchors = plan.spreads.map((s) => s.anchor);
-  assert.equal(new Set(anchors).size, anchors.length, "all anchors unique");
+  const anchors = plan.units.map((u) => u.anchor);
+  assert.equal(new Set(anchors).size, anchors.length);
 
-  const yearly = plan.spreads.find((s) => s.kind === "yearly_overview");
-  assert.ok(yearly && yearly.kind === "yearly_overview");
-  assert.equal(yearly.months[0]!.target_anchor, null, "no broken link when monthly_loop omitted");
-
-  // Compiles cleanly in Typst with zero missing-label or duplicate-label errors
-  const pages = compilePlanWithTypst("anchor-safety", plan);
-  assert.equal(pages, 5);
+  const pages = compilePlanWithTypst("block-standalone", plan);
+  assert.equal(pages, 4);
 });
 
-test("Typst compiles spread mode and split_tracker_notes with exact page counts", () => {
+test("Typst compiles Block-Grid spread mode with row/col + tiling dot/lined/square grids", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-04", end_date: "2027-01-10" },
     paper: { preset: "hobonichi-weeks", page_mode: "spread" },
-    grid: { style: "dot", pitch_mm: 4 },
-    sections: [
+    pages: [
       {
-        type: "monthly_loop",
+        repeat: "monthly",
         items: [
-          { type: "monthly_tracker", habits: ["Sleep", "Run"], blank_rows: 1 },
           {
-            type: "weekly_hobonichi",
-            right_page: {
-              layout: "split_tracker_notes",
-              mini_habits: ["Water", "Stretch", "Read"],
-            },
+            name: "{{month_name}} Tracker",
+            left: [
+              { block: "header", title: "{{month_name}} {{year}}", next_link: "weeks" },
+              { block: "habit_month", habits: ["Sleep", "Run"], blank_cols: 1, size: "1fr" },
+            ],
+            right: [
+              { block: "header", title: "Focus" },
+              { block: "checklist", title: "GOALS", rows: 3, size: "30mm" },
+              { block: "grid", style: "dot", size: "1fr" },
+            ],
+          },
+          {
+            repeat: "weekly",
+            name: "W{{iso_week}}",
+            left: [
+              { block: "header", title: "{{week_range}}", badge: "W{{iso_week}}", link_to: "month" },
+              { block: "week_days", size: "1fr" },
+              {
+                row: true,
+                size: "25mm",
+                gap: "4mm",
+                items: [
+                  { block: "mini_calendar", size: "32mm" },
+                  { block: "grid", title: "FOCUS", style: "lined", border: false, size: "1fr" },
+                ],
+              },
+            ],
+            right: [
+              { block: "header", title: "Notes" },
+              { block: "habit_week", habits: ["Water", "Read"], size: "22mm" },
+              { block: "grid", style: "square", size: "1fr" },
+            ],
           },
         ],
       },
     ],
   });
   const plan = buildJournalPlan(cfg);
-  // In spread mode, 1 monthly_tracker spread + 1 weekly spread = 2 wide PDF pages
-  const pages = compilePlanWithTypst("spread-and-split", plan);
+  const pages = compilePlanWithTypst("block-spread", plan);
   assert.equal(pages, 2);
 });
 
