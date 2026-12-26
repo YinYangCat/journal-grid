@@ -208,6 +208,26 @@
             // Keep unconstrained single-line width so text overflows cleanly into adjacent cells instead of wrapping/clipping.
             place(top + left, dx: dx, dy: dy, box(width: sz.width + 0.5pt, body))
           }
+        } else if ch.kind == "shape" {
+          let m = ch.margin
+          let ml = m.left * 1mm
+          let mr = m.right * 1mm
+          let mt = m.top * 1mm
+          let mb = m.bottom * 1mm
+          let iw = calc.max(0pt, w - ml - mr)
+          let ih = calc.max(0pt, h - mt - mb)
+          let sw = ch.width_mm * 1mm
+          let sh = ch.height_mm * 1mm
+          let dx = ml + ch.x_align * (iw - sw)
+          let dy = mt + ch.y_align * (ih - sh)
+          let fill-c = if ch.fill_color != none { rgb(ch.fill_color) } else { none }
+          let stroke-s = if ch.stroke_color != none { (ch.stroke_width_mm * 1mm) + rgb(ch.stroke_color) } else { none }
+          let shp = if ch.shape == "circle" {
+            ellipse(width: sw, height: sh, fill: fill-c, stroke: stroke-s)
+          } else {
+            rect(width: sw, height: sh, radius: ch.radius_mm * 1mm, fill: fill-c, stroke: stroke-s)
+          }
+          place(top + left, dx: dx, dy: dy, shp)
         } else if ch.kind == "table" {
           let m = ch.margin
           let ml = m.left * 1mm

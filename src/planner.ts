@@ -10,6 +10,8 @@ import {
   type PaperConfig,
   type ResolvedBorder,
   type ResolvedMargin,
+  type ShapeItemConfig,
+  type ShapeKind,
   type TableColumnObjectConfig,
   type TableColumnsConfig,
   type TableConfig,
@@ -20,6 +22,7 @@ import {
   type ThemeConfig,
   type WeekStart,
   parseDim,
+  parseLengthMm,
   parseTrack,
   resolveBorderConfig,
   resolveColor,
@@ -53,6 +56,20 @@ export interface ResolvedTextItem {
   opacity: number;
 }
 
+export interface ResolvedShapeItem {
+  kind: "shape";
+  shape: ShapeKind;
+  width_mm: number;
+  height_mm: number;
+  fill_color: string | null;
+  stroke_color: string | null;
+  stroke_width_mm: number;
+  radius_mm: number;
+  x_align: number;
+  y_align: number;
+  margin: ResolvedMargin;
+}
+
 export interface ResolvedTable {
   kind: "table";
   width: DimSpec;
@@ -73,7 +90,7 @@ export interface ResolvedCell {
   pattern: GridStyle | null;
   spacing_mm: number;
   border: ResolvedBorder;
-  children: Array<ResolvedTextItem | ResolvedTable>;
+  children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable>;
 }
 
 export interface PlannedUnit {
@@ -1132,6 +1149,49 @@ function normalizeRows(
   return out;
 }
 
+function buildShapeItem(
+  raw: ShapeItemConfig,
+  inherited: StyleCtx,
+  ctx: BuildContext,
+  side: "left" | "right" = "right",
+): ResolvedShapeItem {
+  const th = ctx.config.theme;
+  const sizeMm = raw.size !== undefined ? parseLengthMm(raw.size, "shape.size") : 2.5;
+  const widthMm = raw.width !== undefined ? parseLengthMm(raw.width, "shape.width") : sizeMm;
+  const heightMm = raw.height !== undefined ? parseLengthMm(raw.height, "shape.height") : sizeMm;
+  const fillColor =
+    raw.fill === undefined || raw.fill === "none"
+      ? null
+      : (resolveColor(raw.fill, th, "shape.fill") ?? null);
+  const strokeColor =
+    raw.stroke === "none"
+      ? null
+      : raw.stroke !== undefined
+        ? (resolveColor(raw.stroke, th, "shape.stroke") ?? th.rule_line)
+        : fillColor === null
+          ? th.rule_line
+          : null;
+  const strokeWidthMm =
+    raw.stroke_width !== undefined
+      ? parseLengthMm(raw.stroke_width, "shape.stroke_width")
+      : (0.5 * 25.4) / 72;
+  const radiusMm = raw.radius !== undefined ? parseLengthMm(raw.radius, "shape.radius") : 0;
+
+  return {
+    kind: "shape",
+    shape: raw.kind,
+    width_mm: widthMm,
+    height_mm: heightMm,
+    fill_color: fillColor,
+    stroke_color: strokeColor,
+    stroke_width_mm: strokeWidthMm,
+    radius_mm: radiusMm,
+    x_align: raw.x_align ?? inherited.x_align,
+    y_align: raw.y_align ?? inherited.y_align,
+    margin: raw.margin ? resolveMarginConfig(raw.margin, "shape.margin", side) : inherited.margin,
+  };
+}
+
 function buildTextItem(
   raw: TextItemConfig,
   inherited: StyleCtx,
@@ -1181,7 +1241,7 @@ function buildCellFromConfig(
     ? resolveBorderConfig(cfg.border, "cell.border", defaultBorder)
     : { ...defaultBorder };
 
-  const children: Array<ResolvedTextItem | ResolvedTable> = [];
+  const children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable> = [];
 
   if (cfg.text !== undefined) {
     children.push(makeText(expandTokens(cfg.text, ctx), style));
@@ -1189,6 +1249,14 @@ function buildCellFromConfig(
   if (cfg.texts) {
     for (const t of cfg.texts) {
       children.push(buildTextItem(t, style, ctx));
+    }
+  }
+  if (cfg.shape) {
+    children.push(buildShapeItem(cfg.shape, style, ctx, side));
+  }
+  if (cfg.shapes) {
+    for (const s of cfg.shapes) {
+      children.push(buildShapeItem(s, style, ctx, side));
     }
   }
   if (cfg.table) {
@@ -1218,6 +1286,8 @@ function buildCellFromConfig(
     for (const ch of cfg.children as CellChildConfig[]) {
       if ("table" in ch && ch.table !== undefined) {
         children.push(buildTable(ch.table, style, ctx, side));
+      } else if ("shape" in ch && ch.shape !== undefined) {
+        children.push(buildShapeItem(ch.shape, style, ctx, side));
       } else {
         children.push(buildTextItem(ch as TextItemConfig, style, ctx));
       }
@@ -1378,9 +1448,12 @@ function buildTable(
 
       const combinedOverride: CellConfig = {
         ...(tbl.text !== undefined ? { text: tbl.text } : {}),
+        ...(tbl.shape !== undefined ? { shape: tbl.shape } : {}),
         ...(autoDayText !== undefined ? { text: autoDayText } : {}),
         ...(nr.cfg.text !== undefined ? { text: nr.cfg.text } : {}),
         ...(nr.cfg.texts !== undefined ? { texts: nr.cfg.texts } : {}),
+        ...(nr.cfg.shape !== undefined ? { shape: nr.cfg.shape } : {}),
+        ...(nr.cfg.shapes !== undefined ? { shapes: nr.cfg.shapes } : {}),
         ...(colOverride ?? {}),
         ...(rowOverride ?? {}),
       };
@@ -1457,7 +1530,7 @@ function sanitizeCellLinks(cell: ResolvedCell, validAnchors: Set<string>): void 
       if (ch.link_anchor && !validAnchors.has(ch.link_anchor)) {
         ch.link_anchor = null;
       }
-    } else {
+    } else if (ch.kind === "table") {
       for (const row of ch.cells) {
         for (const sub of row) {
           sanitizeCellLinks(sub, validAnchors);

@@ -254,11 +254,13 @@ pages:
                 columns: 1
                 border:
                   bottom: thin
-                text: "☐"
-                x_align: 0
-                y_align: 0.5
-                font_size: 7.5
-                text_color: muted
+                shape:
+                  kind: square
+                  size: 2.5mm
+                  radius: 0.5pt
+                  stroke: rule_line
+                  x_align: 0
+                  y_align: 0.5
             - height: 5mm
               margin:
                 top: 3mm

@@ -138,8 +138,25 @@ export interface TextItemConfig {
   opacity?: number; // [0, 1]
 }
 
+export type ShapeKind = "square" | "circle";
+
+export interface ShapeItemConfig {
+  kind: ShapeKind;
+  size?: MarginValue; // e.g. "2.5mm" or 2.5 (default 2.5mm)
+  width?: MarginValue;
+  height?: MarginValue;
+  fill?: string; // hex, theme token, or "none"
+  stroke?: string; // hex, theme token, or "none"
+  stroke_width?: MarginValue; // e.g. "0.5pt" (default 0.5pt)
+  radius?: MarginValue; // corner radius for square (default 0pt)
+  x_align?: number; // [0, 1]
+  y_align?: number; // [0, 1]
+  margin?: MarginConfig;
+}
+
 export type CellChildConfig =
   | TextItemConfig
+  | { shape: ShapeItemConfig }
   | { table: TableConfig };
 
 export interface CellConfig {
@@ -159,6 +176,8 @@ export interface CellConfig {
   // Content shorthands (all compile into children[])
   text?: string;
   texts?: TextItemConfig[];
+  shape?: ShapeItemConfig;
+  shapes?: ShapeItemConfig[];
   table?: TableConfig;
   children?: CellChildConfig[];
 
@@ -198,6 +217,7 @@ export interface TableColumnObjectConfig {
   font_size?: number;
   rotate?: number;
   text?: string;
+  shape?: ShapeItemConfig;
   columns?: TableColumnsConfig; // recursive nested column groups
   rows?: Record<string, CellConfig>; // Ergogen-style column -> row cell overrides!
 }
@@ -228,6 +248,7 @@ export interface TableConfig {
   font_size?: number;
   rotate?: number;
   text?: string;
+  shape?: ShapeItemConfig;
 
   // Optional calendar data filler (populates cells of this table)
   fill?: TableFill;
@@ -598,6 +619,29 @@ function validateIsoDate(value: string, fieldName: string): Date {
   return dt;
 }
 
+function validateShapeItem(
+  item: ShapeItemConfig,
+  theme: ThemeConfig,
+  fieldPath: string,
+): void {
+  if (typeof item !== "object" || item === null) {
+    throw new Error(`${fieldPath} must be a shape object.`);
+  }
+  if (item.kind !== "square" && item.kind !== "circle") {
+    throw new Error(`${fieldPath}.kind ("${String(item.kind)}") must be "square" or "circle".`);
+  }
+  if (item.size !== undefined) parseLengthMm(item.size, `${fieldPath}.size`);
+  if (item.width !== undefined) parseLengthMm(item.width, `${fieldPath}.width`);
+  if (item.height !== undefined) parseLengthMm(item.height, `${fieldPath}.height`);
+  if (item.fill !== undefined && item.fill !== "none") resolveColor(item.fill, theme, `${fieldPath}.fill`);
+  if (item.stroke !== undefined && item.stroke !== "none") resolveColor(item.stroke, theme, `${fieldPath}.stroke`);
+  if (item.stroke_width !== undefined) parseLengthMm(item.stroke_width, `${fieldPath}.stroke_width`);
+  if (item.radius !== undefined) parseLengthMm(item.radius, `${fieldPath}.radius`);
+  validateAlign(item.x_align, `${fieldPath}.x_align`);
+  validateAlign(item.y_align, `${fieldPath}.y_align`);
+  if (item.margin !== undefined) resolveMarginConfig(item.margin, `${fieldPath}.margin`);
+}
+
 function validateTextItem(
   item: TextItemConfig,
   scope: PageScope,
@@ -817,6 +861,7 @@ function validateTable(
     throw new Error(`${fieldPath}.font_size must be positive.`);
   }
   if (tbl.text !== undefined) validateTokens(tbl.text, scope, `${fieldPath}.text`);
+  if (tbl.shape !== undefined) validateShapeItem(tbl.shape, theme, `${fieldPath}.shape`);
   if (tbl.fill !== undefined) {
     if (!VALID_FILLS.has(tbl.fill)) {
       throw new Error(`${fieldPath}.fill ("${String(tbl.fill)}") must be one of: ${[...VALID_FILLS].join(", ")}.`);
@@ -869,6 +914,11 @@ function validateCell(
     if (!Array.isArray(cell.texts)) throw new Error(`${fieldPath}.texts must be an array.`);
     cell.texts.forEach((t, i) => validateTextItem(t, scope, theme, `${fieldPath}.texts[${i}]`));
   }
+  if (cell.shape !== undefined) validateShapeItem(cell.shape, theme, `${fieldPath}.shape`);
+  if (cell.shapes !== undefined) {
+    if (!Array.isArray(cell.shapes)) throw new Error(`${fieldPath}.shapes must be an array.`);
+    cell.shapes.forEach((s, i) => validateShapeItem(s, theme, `${fieldPath}.shapes[${i}]`));
+  }
   if (cell.table !== undefined) {
     validateTable(cell.table, scope, theme, `${fieldPath}.table`, depth + 1);
   }
@@ -894,6 +944,8 @@ function validateCell(
       }
       if ("table" in ch && ch.table !== undefined) {
         validateTable(ch.table, scope, theme, `${fieldPath}.children[${i}].table`, depth + 1);
+      } else if ("shape" in ch && ch.shape !== undefined) {
+        validateShapeItem(ch.shape, theme, `${fieldPath}.children[${i}].shape`);
       } else {
         validateTextItem(ch as TextItemConfig, scope, theme, `${fieldPath}.children[${i}]`);
       }
@@ -1090,10 +1142,14 @@ export function defaultPages(): PageEntryConfig[] {
                   rows: 4,
                   columns: 1,
                   border: { bottom: "thin" },
-                  x_align: 0,
-                  y_align: 0.5,
-                  text_color: "muted",
-                  font_size: 8,
+                  shape: {
+                    kind: "square",
+                    size: "2.5mm",
+                    radius: "0.5pt",
+                    stroke: "rule_line",
+                    x_align: 0,
+                    y_align: 0.5,
+                  },
                 },
               },
               {

@@ -364,6 +364,47 @@ test("pilot-1month.yaml and hobonichi-weeks.yaml presets parse and compile in Ty
   assert.equal(spreadPages, spreadPlan.units.length);
 });
 
+test("square and circle shape objects render inside cells with [0,1] alignment and compile in Typst", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
+    pages: [
+      {
+        name: "Shapes",
+        page: {
+          rows: [
+            {
+              height: "34mm",
+              table: {
+                rows: 4,
+                columns: 1,
+                border: { bottom: "thin" },
+                shape: {
+                  kind: "square",
+                  size: "2.5mm",
+                  radius: "0.5pt",
+                  stroke: "rule_line",
+                  x_align: 0,
+                  y_align: 0.5,
+                },
+              },
+            },
+            {
+              height: "20mm",
+              shapes: [
+                { kind: "circle", size: "4mm", fill: "#FDE2D8", stroke: "none", x_align: 0.5, y_align: 0.5 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  const plan = buildJournalPlan(cfg);
+  const pages = compilePlanToPdf(plan, "shapes");
+  assert.equal(pages, 1);
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
   assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-04")), { week: 1, year: 2027 });

@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v17";
+const STORAGE_KEY = "journalgen:yaml:v18";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
@@ -58,7 +58,7 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
   },
   {
     label: "checklist",
-    title: "N-row table with bottom borders and checkbox glyph",
+    title: "N-row table with bottom borders and vector square checkboxes",
     snippet: [
       "- height: 36mm",
       "  table:",
@@ -66,10 +66,13 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
       "    columns: 1",
       "    border:",
       "      bottom: thin",
-      '    text: "☐"',
-      "    x_align: 0",
-      "    y_align: 0.5",
-      "    text_color: muted",
+      "    shape:",
+      "      kind: square",
+      "      size: 2.5mm",
+      "      radius: 0.5pt",
+      "      stroke: rule_line",
+      "      x_align: 0",
+      "      y_align: 0.5",
       "",
     ].join("\n"),
   },
