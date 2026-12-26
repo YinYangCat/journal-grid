@@ -68,9 +68,9 @@
 }
 
 #let render-mini-calendar-inner(cal, th, hyperlinks: true, compact: false) = {
-  let fs = if compact { 4.8pt } else { 5.8pt }
-  let title-fs = if compact { 5.6pt } else { 7.2pt }
-  let row-gap = if compact { 1.2pt } else { 2pt }
+  let fs = if compact { 4.9pt } else { 5.8pt }
+  let title-fs = if compact { 5.8pt } else { 7.0pt }
+  let row-gap = if compact { 1.8pt } else { 2.6pt }
 
   block(width: 100%, {
     align(left, nav-link(
@@ -79,11 +79,13 @@
       enabled: hyperlinks,
     ))
     v(1.5pt)
+    line(length: 100%, stroke: 0.35pt + th.grid)
+    v(2.5pt)
     grid(
       columns: (1fr,) * 7,
       row-gutter: row-gap,
       align: center + horizon,
-      ..cal.weekday_headers.map(h => text(size: fs * 0.9, weight: "medium", fill: th.muted)[#h]),
+      ..cal.weekday_headers.map(h => text(size: fs * 0.88, weight: "medium", fill: th.muted)[#h]),
       ..cal.weeks.flatten().map(cell => {
         if cell.day == none {
           []
@@ -183,15 +185,16 @@
     })
   } else if node.kind == "yearly_grid" {
     let cols = calc.max(1, node.columns)
-    let rows = calc.ceil(node.months.len() / cols)
-    let dense = cols >= 3 or rows > 4
+    let row-count = calc.max(1, calc.ceil(node.months.len() / cols))
+    let compact = cols >= 3
     box(width: 100%, height: 100%, clip: true, {
       grid(
         columns: (1fr,) * cols,
-        column-gutter: 5pt,
-        row-gutter: if dense { 5pt } else { 8pt },
+        rows: (1fr,) * row-count,
+        column-gutter: if compact { 5pt } else { 8pt },
+        row-gutter: if compact { 4pt } else { 6pt },
         ..node.months.map(m =>
-          render-mini-calendar-inner(m, th, hyperlinks: links, compact: dense)
+          render-mini-calendar-inner(m, th, hyperlinks: links, compact: compact)
         ),
       )
     })
