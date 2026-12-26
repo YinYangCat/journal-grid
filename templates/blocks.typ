@@ -308,18 +308,23 @@
           if label-w > 0mm and node.row_label != "" {
             place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
           }
+          // Pass 1: column backgrounds
           for sp in spans {
             if sp.bg != none {
               place(top + left, dx: sp.x, rect(width: sp.w, height: col-hdr-h, fill: sp.bg, stroke: none))
             }
-            let ls = border-stroke(sp.b-left, 0.35pt + th.grid)
-            let rs = border-stroke(sp.b-right, none)
-            if ls != none {
-              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: ls))
+          }
+          // Pass 2: thin grid dividers
+          for sp in spans {
+            if sp.b-left == "thin" {
+              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
             }
-            if rs != none {
-              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: rs))
+            if sp.b-right == "thin" {
+              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
             }
+          }
+          // Pass 3: labels
+          for sp in spans {
             if sp.name != "" {
               if sp.horiz {
                 place(
@@ -344,7 +349,16 @@
               }
             }
           }
+          // Pass 4: horizontal bottom rule + thick borders on top (never overwritten by thin grid lines)
           place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
+          for sp in spans {
+            if sp.b-left == "thick" {
+              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
+            }
+            if sp.b-right == "thick" {
+              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
+            }
+          }
         }),
         ..node.rows.map(r => {
           let row-h = r.at("height", default: 1) * unit-row-h
@@ -365,7 +379,7 @@
             fill: row-bg,
             stroke: (top: top-stroke, bottom: bot-stroke),
             {
-              // Paint column-specific backgrounds where row doesn't have an explicit override
+              // Pass 1: column backgrounds
               for sp in spans {
                 let col-fill = if r.at("bg_color", default: none) != none {
                   none
@@ -393,14 +407,22 @@
                   },
                 )
               }
+              // Pass 2: thin vertical dividers
               for sp in spans {
-                let ls = border-stroke(sp.b-left, 0.3pt + th.grid)
-                let rs = border-stroke(sp.b-right, none)
-                if ls != none {
-                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: ls))
+                if sp.b-left == "thin" {
+                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.3pt + th.grid))
                 }
-                if rs != none {
-                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: rs))
+                if sp.b-right == "thin" {
+                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.3pt + th.grid))
+                }
+              }
+              // Pass 3: thick vertical borders on top
+              for sp in spans {
+                if sp.b-left == "thick" {
+                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.9pt + th.ink))
+                }
+                if sp.b-right == "thick" {
+                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: 0.9pt + th.ink))
                 }
               }
             },
