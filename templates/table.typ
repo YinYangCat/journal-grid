@@ -1,0 +1,292 @@
+// Universal Tabular Engine for Typst (shared identically by CLI and browser typst.ts).
+// Renders the entire journal from 3 primitives: Cell, Table, TextItem.
+
+#let make-theme(t) = (
+  font: t.font_family,
+  ink: rgb(t.ink),
+  muted: rgb(t.muted),
+  accent: rgb(t.accent),
+  sat: rgb(t.saturday_accent),
+  grid: rgb(t.grid_line),
+  rule: rgb(t.rule_line),
+  surface: rgb(t.surface),
+  weekend: rgb(t.weekend_tint),
+)
+
+#let pdf-anchor(anchor-name, bookmark-title, level: 1, enabled: true) = {
+  let target = if enabled and bookmark-title != "" {
+    hide(heading(level: level, outlined: false, bookmarked: true)[#bookmark-title])
+  } else {
+    box(width: 0pt, height: 0pt)
+  }
+  place(top + left, [#target #label(anchor-name)])
+}
+
+#let nav-link(target-anchor, body, enabled: true) = {
+  if enabled and target-anchor != none and target-anchor != "" {
+    link(label(target-anchor), body)
+  } else {
+    body
+  }
+}
+
+#let draw-pattern(spacing-mm: 3.55, style: "square", th: none) = {
+  let step = spacing-mm * 1mm
+  if style == "square" {
+    tiling(size: (step, step), {
+      place(bottom + left, line(length: step, stroke: 0.3pt + th.grid))
+      place(top + right, line(start: (0pt, 0pt), end: (0pt, step), stroke: 0.3pt + th.grid))
+    })
+  } else if style == "lined" {
+    tiling(size: (step, step), {
+      place(bottom + left, line(length: step, stroke: 0.35pt + th.grid))
+    })
+  } else if style == "dot" {
+    tiling(size: (step, step), {
+      place(center + horizon, circle(radius: 0.35pt, fill: th.rule))
+    })
+  } else {
+    none
+  }
+}
+
+// Circular 1..4-slice pie badge for .ics events
+#let render-day-circle(day-text, fs, colors, txt-clr) = {
+  let d = fs * 1.75
+  let n = colors.len()
+
+  box(width: d, height: d, radius: 50%, clip: true, {
+    if n == 1 {
+      place(top + left, rect(width: d, height: d, fill: rgb(colors.at(0)), stroke: none))
+    } else if n == 2 {
+      place(top + left, rect(width: d / 2, height: d, fill: rgb(colors.at(0)), stroke: none))
+      place(top + left, dx: d / 2, rect(width: d / 2, height: d, fill: rgb(colors.at(1)), stroke: none))
+    } else if n == 3 {
+      let r = d / 2
+      let far = d * 2
+      for idx in range(0, 3) {
+        let a0 = (-90 + idx * 120) * 1deg
+        let a1 = (-90 + (idx + 1) * 120) * 1deg
+        let p1 = (r + far * calc.cos(a0), r + far * calc.sin(a0))
+        let p2 = (r + far * calc.cos(a1), r + far * calc.sin(a1))
+        place(top + left, polygon(fill: rgb(colors.at(idx)), stroke: none, (r, r), p1, p2))
+      }
+    } else {
+      place(top + left, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(0)), stroke: none))
+      place(top + left, dx: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(1)), stroke: none))
+      place(top + left, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(2)), stroke: none))
+      place(top + left, dx: d / 2, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(3)), stroke: none))
+    }
+    place(center + horizon, text(size: fs * 0.9, weight: "bold", fill: txt-clr)[#day-text])
+  })
+}
+
+#let resolve-tracks(tracks, total) = {
+  let fixed = 0pt
+  let fr-sum = 0.0
+  for t in tracks {
+    if t.unit == "mm" {
+      fixed += t.value * 1mm
+    } else {
+      fr-sum += t.value
+    }
+  }
+  let rem = calc.max(0pt, total - fixed)
+  let unit-fr = if fr-sum > 0 { rem / fr-sum } else { 0pt }
+
+  let sizes = ()
+  let offsets = (0pt,)
+  let acc = 0pt
+  for t in tracks {
+    let s = if t.unit == "mm" { t.value * 1mm } else { t.value * unit-fr }
+    sizes.push(s)
+    acc += s
+    offsets.push(acc)
+  }
+  (sizes: sizes, offsets: offsets)
+}
+
+#let stroke-for(style, th) = {
+  if style == "thick" { 0.9pt + th.ink }
+  else if style == "thin" { 0.35pt + th.grid }
+  else if style == "dotted" { (paint: th.grid, thickness: 0.3pt, dash: "dotted") }
+  else { none }
+}
+
+#let draw-border-edges(x, y, w, h, b, target-style, th) = {
+  let st = stroke-for(target-style, th)
+  if st == none { return }
+  if b.top == target-style {
+    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (w, 0pt), stroke: st))
+  }
+  if b.bottom == target-style {
+    place(top + left, dx: x, dy: y + h, line(start: (0pt, 0pt), end: (w, 0pt), stroke: st))
+  }
+  if b.left == target-style {
+    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: st))
+  }
+  if b.right == target-style {
+    place(top + left, dx: x + w, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: st))
+  }
+}
+
+#let build-text-body(item, links) = {
+  let weight = if item.text_style == "bold" or item.text_style == "bold_italic" { "bold" } else { "regular" }
+  let style = if item.text_style == "italic" or item.text_style == "bold_italic" { "italic" } else { "normal" }
+  let base-clr = rgb(item.text_color)
+  let clr = if item.opacity < 1 { base-clr.transparentize((1 - item.opacity) * 100%) } else { base-clr }
+  let fs = item.font_size * 1pt
+
+  let core = if item.badge_colors.len() > 0 {
+    render-day-circle(item.text, fs, item.badge_colors, clr)
+  } else {
+    let t = text(size: fs, weight: weight, style: style, fill: clr)[#item.text]
+    let maybe-rot = if item.rotate != 0 {
+      rotate(item.rotate * 1deg, reflow: true, t)
+    } else {
+      t
+    }
+    if item.bg_color != none {
+      box(
+        fill: rgb(item.bg_color),
+        radius: 1.8pt,
+        inset: (x: 2.5pt, y: 0.9pt),
+        maybe-rot,
+      )
+    } else {
+      maybe-rot
+    }
+  }
+
+  nav-link(item.link_anchor, core, enabled: links)
+}
+
+// Single recursive renderer for Cell, Table, and TextItem.
+#let render-node(kind, node, w, h, th, links) = {
+  if kind == "cell" {
+    box(width: w, height: h, clip: true, {
+      if node.bg_color != none {
+        place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
+      }
+      if node.pattern != none and node.pattern != "blank" {
+        let pat = draw-pattern(spacing-mm: node.spacing_mm, style: node.pattern, th: th)
+        if pat != none {
+          place(top + left, rect(width: w, height: h, fill: pat, stroke: none))
+        }
+      }
+      for ch in node.children {
+        if ch.kind == "text" {
+          let m = ch.margin
+          let ml = m.left * 1mm
+          let mr = m.right * 1mm
+          let mt = m.top * 1mm
+          let mb = m.bottom * 1mm
+          let iw = calc.max(0pt, w - ml - mr)
+          let ih = calc.max(0pt, h - mt - mb)
+          let body = build-text-body(ch, links)
+          context {
+            let sz = measure(body)
+            let dx = ml + ch.x_align * (iw - sz.width)
+            let dy = mt + ch.y_align * (ih - sz.height)
+            place(top + left, dx: dx, dy: dy, body)
+          }
+        } else if ch.kind == "table" {
+          let m = ch.margin
+          let ml = m.left * 1mm
+          let mr = m.right * 1mm
+          let mt = m.top * 1mm
+          let mb = m.bottom * 1mm
+          let iw = calc.max(0pt, w - ml - mr)
+          let ih = calc.max(0pt, h - mt - mb)
+          let tw = if ch.width.unit == "mm" { ch.width.value * 1mm } else { iw * (ch.width.value / 100.0) }
+          let th-dim = if ch.height.unit == "mm" { ch.height.value * 1mm } else { ih * (ch.height.value / 100.0) }
+          let dx = ml + ch.x_align * (iw - tw)
+          let dy = mt + ch.y_align * (ih - th-dim)
+          place(top + left, dx: dx, dy: dy, render-node("table", ch, tw, th-dim, th, links))
+        }
+      }
+    })
+  } else if kind == "table" {
+    let cols = resolve-tracks(node.col_tracks, w)
+    let rows = resolve-tracks(node.row_tracks, h)
+    let col-count = node.col_tracks.len()
+    let row-count = node.row_tracks.len()
+
+    // Compute exact bounding boxes for every cell (respecting col_span and row_span)
+    let placements = ()
+    for r in range(0, row-count) {
+      let row-cells = node.cells.at(r)
+      let c-cursor = 0
+      for cell in row-cells {
+        if c-cursor >= col-count { break }
+        let c-end = calc.min(col-count, c-cursor + cell.col_span)
+        let r-end = calc.min(row-count, r + cell.row_span)
+        let cx = cols.offsets.at(c-cursor)
+        let cy = rows.offsets.at(r)
+        let cw = cols.offsets.at(c-end) - cx
+        let ch = rows.offsets.at(r-end) - cy
+        placements.push((x: cx, y: cy, w: cw, h: ch, cell: cell))
+        c-cursor = c-end
+      }
+    }
+
+    box(width: w, height: h, {
+      if node.bg_color != none {
+        place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
+      }
+      // Pass 1: cell contents & backgrounds
+      for p in placements {
+        place(top + left, dx: p.x, dy: p.y, render-node("cell", p.cell, p.w, p.h, th, links))
+      }
+      // Pass 2: thin & dotted borders
+      for p in placements {
+        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "thin", th)
+        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "dotted", th)
+      }
+      // Pass 3: thick borders on top (never split by adjacent thin lines)
+      for p in placements {
+        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "thick", th)
+      }
+    })
+  }
+}
+
+#let emit-single-page(paper, th, body) = {
+  let w = paper.width_mm * 1mm
+  let h = paper.height_mm * 1mm
+  page(
+    width: w,
+    height: h,
+    fill: th.surface,
+    margin: 0pt,
+    context { body },
+  )
+}
+
+#let emit-spread(paper, th, left-body, right-body) = {
+  let w = paper.width_mm * 1mm
+  let h = paper.height_mm * 1mm
+
+  if paper.page_mode == "spread" {
+    page(
+      width: w * 2,
+      height: h,
+      fill: th.surface,
+      margin: 0pt,
+      context {
+        box(width: w * 2, height: h, {
+          place(top + left, left-body)
+          place(top + left, dx: w, right-body)
+          place(
+            top + left,
+            dx: w,
+            line(start: (0pt, 0pt), end: (0pt, h), stroke: (paint: th.grid, thickness: 0.4pt, dash: "dashed")),
+          )
+        })
+      },
+    )
+  } else {
+    emit-single-page(paper, th, left-body)
+    emit-single-page(paper, th, right-body)
+  }
+}
