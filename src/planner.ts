@@ -140,7 +140,7 @@ export type ResolvedNode =
       next_label: string;
     }
   | {
-      kind: "yearly_grid";
+      kind: "yearly_overview";
       size: ParsedSize;
       columns: number;
       months: MiniCalendarMonth[];
@@ -568,9 +568,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         next_label: "Weeks →",
       };
     }
-    case "yearly_grid": {
+    case "yearly_overview": {
       return {
-        kind: "yearly_grid",
+        kind: "yearly_overview",
         size,
         columns: typeof b.columns === "number" ? b.columns : 3,
         months: ctx.months.map(({ year, month }) =>
@@ -715,6 +715,19 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             border_right: "none",
           });
         }
+      } else if (typeof colsSpec === "number") {
+        const count = Math.max(1, Math.floor(colsSpec));
+        for (let i = 0; i < count; i++) {
+          resolvedCols.push({
+            name: "",
+            width: 1,
+            label: "horizontal",
+            tone: "normal",
+            bg_color: null,
+            border_left: i === 0 && defaultRowLabelWidth === 0 ? "none" : "thin",
+            border_right: "none",
+          });
+        }
       } else {
         const walkColumns = (
           entries: TableColumnEntryConfig[],
@@ -847,7 +860,7 @@ function sanitizeNodeAnchors(node: ResolvedNode, validAnchors: Set<string>): voi
     node.title_anchor = safe(node.title_anchor);
     node.overview_anchor = safe(node.overview_anchor);
     node.next_anchor = safe(node.next_anchor);
-  } else if (node.kind === "yearly_grid") {
+  } else if (node.kind === "yearly_overview") {
     for (const m of node.months) m.target_anchor = safe(m.target_anchor);
   } else if (node.kind === "month_grid" || node.kind === "mini_calendar") {
     node.calendar.target_anchor = safe(node.calendar.target_anchor);
@@ -895,9 +908,9 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
       const iterCtx: ExpandContext = { ...ctx, pageIndex: i, pageTotal: count };
       const isOverview =
         !overviewAssigned &&
-        (containsBlock(tpl.page, "yearly_grid") ||
-          containsBlock(tpl.left, "yearly_grid") ||
-          containsBlock(tpl.right, "yearly_grid"));
+        (containsBlock(tpl.page, "yearly_overview") ||
+          containsBlock(tpl.left, "yearly_overview") ||
+          containsBlock(tpl.right, "yearly_overview"));
 
       const rawBase = isOverview ? overviewAnchor : count > 1 ? `${anchorBase}-${i}` : anchorBase;
       const anchor = uniqueAnchor(rawBase);

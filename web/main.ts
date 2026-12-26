@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v8";
+const STORAGE_KEY = "journalgen:yaml:v9";
 const PRESETS: Record<string, string> = {
   pilot: pilotPresetYaml,
   full: fullPresetYaml,
@@ -182,17 +182,17 @@ function buildSamplePlan(fullCfg: JournalConfig, fullPlan: JournalPlan): Journal
     ),
   });
 
-  // Preserve the full date range's months on any yearly_grid block so Overview always reflects the real range!
+  // Preserve the full date range's months on any yearly_overview block so Overview always reflects the real range!
   const fullYearlyMonths = fullPlan.units
     .flatMap((u) => [...(u.page ?? []), ...(u.left ?? []), ...(u.right ?? [])])
-    .find((n) => n.kind === "yearly_grid");
+    .find((n) => n.kind === "yearly_overview");
 
-  if (fullYearlyMonths && fullYearlyMonths.kind === "yearly_grid") {
+  if (fullYearlyMonths && fullYearlyMonths.kind === "yearly_overview") {
     for (const u of samplePlan.units) {
       for (const list of [u.page, u.left, u.right]) {
         if (!list) continue;
         for (const n of list) {
-          if (n.kind === "yearly_grid") {
+          if (n.kind === "yearly_overview") {
             n.months = fullYearlyMonths.months.map((mo) => ({
               ...mo,
               target_anchor: null,

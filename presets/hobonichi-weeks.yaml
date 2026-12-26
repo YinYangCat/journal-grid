@@ -34,7 +34,7 @@ pages:
       - block: header
         title: "{{year}} Overview"
         right: Tap a month
-      - block: yearly_grid
+      - block: yearly_overview
         columns: 3
         size: 1fr
 

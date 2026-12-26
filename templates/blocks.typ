@@ -221,7 +221,7 @@
         line(length: 100%, stroke: 0.6pt + th.rule)
       })
     })
-  } else if node.kind == "yearly_grid" {
+  } else if node.kind == "yearly_overview" {
     let cols = calc.max(1, node.columns)
     let row-count = calc.max(1, calc.ceil(node.months.len() / cols))
     let compact = cols >= 3
@@ -335,11 +335,14 @@
         cursor-x += cw
       }
 
+      let has-any-col-name = spans.any(sp => sp.name != "") or (label-w > 0mm and node.row_label != "")
       let tier-count = node.header_levels.len()
       let tier-h = 4.6mm
       let groups-total-h = tier-count * tier-h
       let col-hdr-h = if node.header_height_mm != none {
         node.header_height_mm * 1mm
+      } else if not has-any-col-name and tier-count == 0 {
+        0mm
       } else if has-vertical {
         17mm
       } else {
@@ -378,62 +381,66 @@
             }
           })
         ),
-        box(width: avail.width, height: col-hdr-h, {
-          if label-w > 0mm and node.row_label != "" {
-            place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
-          }
-          // Pass 1: column backgrounds
-          for sp in spans {
-            if sp.bg != none {
-              place(top + left, dx: sp.x, rect(width: sp.w, height: col-hdr-h, fill: sp.bg, stroke: none))
-            }
-          }
-          // Pass 2: thin grid dividers
-          for sp in spans {
-            if sp.b-left == "thin" {
-              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
-            }
-            if sp.b-right == "thin" {
-              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
-            }
-          }
-          // Pass 3: labels
-          for sp in spans {
-            if sp.name != "" {
-              if sp.horiz {
-                place(
-                  bottom + left,
-                  dx: sp.x,
-                  box(
-                    width: sp.w,
-                    height: col-hdr-h,
-                    inset: (x: 1pt, bottom: 1.5pt),
-                    align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
-                  ),
-                )
-              } else {
-                place(
-                  bottom + left,
-                  dx: sp.x + sp.w / 2 - 2.4pt,
-                  dy: -1.5pt,
-                  rotate(-90deg, origin: bottom + left, reflow: false, {
-                    box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
-                  }),
-                )
+        ..if col-hdr-h > 0mm {
+          (
+            box(width: avail.width, height: col-hdr-h, {
+              if label-w > 0mm and node.row_label != "" {
+                place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
               }
-            }
-          }
-          // Pass 4: horizontal bottom rule + thick borders on top (never overwritten by thin grid lines)
-          place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
-          for sp in spans {
-            if sp.b-left == "thick" {
-              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
-            }
-            if sp.b-right == "thick" {
-              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
-            }
-          }
-        }),
+              // Pass 1: column backgrounds
+              for sp in spans {
+                if sp.bg != none {
+                  place(top + left, dx: sp.x, rect(width: sp.w, height: col-hdr-h, fill: sp.bg, stroke: none))
+                }
+              }
+              // Pass 2: thin grid dividers
+              for sp in spans {
+                if sp.b-left == "thin" {
+                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
+                }
+                if sp.b-right == "thin" {
+                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
+                }
+              }
+              // Pass 3: labels
+              for sp in spans {
+                if sp.name != "" {
+                  if sp.horiz {
+                    place(
+                      bottom + left,
+                      dx: sp.x,
+                      box(
+                        width: sp.w,
+                        height: col-hdr-h,
+                        inset: (x: 1pt, bottom: 1.5pt),
+                        align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
+                      ),
+                    )
+                  } else {
+                    place(
+                      bottom + left,
+                      dx: sp.x + sp.w / 2 - 2.4pt,
+                      dy: -1.5pt,
+                      rotate(-90deg, origin: bottom + left, reflow: false, {
+                        box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
+                      }),
+                    )
+                  }
+                }
+              }
+              // Pass 4: horizontal bottom rule + thick borders on top (never overwritten by thin grid lines)
+              place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
+              for sp in spans {
+                if sp.b-left == "thick" {
+                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
+                }
+                if sp.b-right == "thick" {
+                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.9pt + th.ink))
+                }
+              }
+            }),
+          )
+        } else { () },
         ..node.rows.map(r => {
           let row-h = r.at("height", default: 1) * unit-row-h
           let row-bg = if r.at("bg_color", default: none) != none {

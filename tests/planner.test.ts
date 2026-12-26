@@ -219,7 +219,7 @@ test("anchor safety + Typst compilation for standalone pages without monthly loo
         name: "Overview",
         page: [
           { block: "header", title: "{{year}} Overview" },
-          { block: "yearly_grid", columns: 2, size: "1fr" },
+          { block: "yearly_overview", columns: 2, size: "1fr" },
         ],
       },
       {
@@ -281,8 +281,8 @@ test("parseIcsEvents parses single-day, multi-day all-day, and folded .ics event
   const plan = buildJournalPlan(cfg);
 
   // Verify Jan 1 is flagged as holiday in yearly_grid and week_days
-  const yearly = plan.units.flatMap((u) => findNodes(u.page, "yearly_grid"))[0];
-  assert.ok(yearly && yearly.kind === "yearly_grid");
+  const yearly = plan.units.flatMap((u) => findNodes(u.page, "yearly_overview"))[0];
+  assert.ok(yearly && yearly.kind === "yearly_overview");
   const jan1Cell = yearly.months[0]!.weeks.flat().find((c) => c.iso === "2027-01-01");
   assert.equal(jan1Cell?.is_holiday, true);
 
@@ -320,14 +320,14 @@ test("overlapping calendars produce multi-slice pie badges, legend, and reject r
         name: "Overview",
         page: [
           { block: "header", title: "2027 Overview" },
-          { block: "yearly_grid", columns: 2, size: "1fr" },
+          { block: "yearly_overview", columns: 2, size: "1fr" },
         ],
       },
     ],
   });
   const plan = buildJournalPlan(cfg);
-  const yearly = findNodes(plan.units[0]!.page, "yearly_grid")[0];
-  assert.ok(yearly && yearly.kind === "yearly_grid");
+  const yearly = findNodes(plan.units[0]!.page, "yearly_overview")[0];
+  assert.ok(yearly && yearly.kind === "yearly_overview");
   assert.equal(yearly.legend.length, 3);
 
   const apr13 = yearly.months[3]!.weeks.flat().find((c) => c.iso === "2027-04-13");
@@ -348,6 +348,25 @@ test("overlapping calendars produce multi-slice pie badges, legend, and reject r
   );
 
   const pages = compilePlanWithTypst("pie-overlap-badges", plan);
+  assert.equal(pages, 1);
+});
+
+test("table supports numeric columns (e.g. rows: 8, columns: 3) for blank grids", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
+    pages: [
+      {
+        name: "Blank Table",
+        page: [{ block: "table", rows: 8, columns: 3, size: "1fr" }],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  const tbl = findNodes(plan.units[0]!.page, "table")[0];
+  assert.ok(tbl && tbl.kind === "table");
+  assert.equal(tbl.rows.length, 8);
+  assert.equal(tbl.columns.length, 3);
+  const pages = compilePlanWithTypst("table-numeric-cols", plan);
   assert.equal(pages, 1);
 });
 

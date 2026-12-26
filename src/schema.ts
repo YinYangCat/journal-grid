@@ -7,7 +7,7 @@ export type BlockScope = "any" | "monthly" | "weekly";
 export type BlockType =
   | "cover"
   | "header"
-  | "yearly_grid"
+  | "yearly_overview"
   | "month_grid"
   | "table"
   | "week_days"
@@ -115,7 +115,7 @@ export interface TableColumnObjectConfig {
 
 export type TableColumnEntryConfig = string | TableColumnObjectConfig;
 
-export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[];
+export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[] | number;
 
 export interface LeafBlockConfig {
   block: BlockType;
@@ -265,7 +265,7 @@ export const DEFAULT_THEME: ThemeConfig = {
 export const BLOCK_SCOPE: Record<BlockType, BlockScope> = {
   cover: "any",
   header: "any",
-  yearly_grid: "any",
+  yearly_overview: "any",
   month_grid: "monthly",
   table: "any",
   week_days: "weekly",
@@ -516,7 +516,7 @@ function validateNodeList(
       const val = raw.spacing_mm ?? raw.pitch_mm;
       assertPositiveNumber(val, `${nodeField}.spacing_mm`);
     }
-    if (blockType === "yearly_grid" && raw.columns !== undefined) {
+    if (blockType === "yearly_overview" && raw.columns !== undefined) {
       const cols = assertPositiveNumber(raw.columns, `${nodeField}.columns`);
       if (!Number.isInteger(cols) || cols > 6) {
         throw new Error(`Invalid config: "${nodeField}.columns" must be an integer 1..6.`);
@@ -580,6 +580,11 @@ function validateNodeList(
           throw new Error(
             `Invalid config: "${nodeField}.columns" = "days_of_week" requires a "weekly" repeat loop.`,
           );
+        }
+      } else if (typeof c === "number") {
+        const colCount = assertPositiveNumber(c, `${nodeField}.columns`);
+        if (!Number.isInteger(colCount) || colCount > 24) {
+          throw new Error(`Invalid config: "${nodeField}.columns" must be an integer 1..24.`);
         }
       } else if (Array.isArray(c) && c.length > 0) {
         const validateColumnEntries = (entries: unknown[], cfBase: string, depth: number): void => {
@@ -756,7 +761,7 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
       name: "{{year}} Overview",
       page: [
         { block: "header", title: "{{year}} Overview", right: "Tap a month" },
-        { block: "yearly_grid", columns: 3, size: "1fr" },
+        { block: "yearly_overview", columns: 3, size: "1fr" },
       ],
     },
     {
