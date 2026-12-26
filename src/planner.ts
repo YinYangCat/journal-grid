@@ -747,7 +747,7 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
   const colCount = half === "left" ? 4 : half === "right" ? 3 : 7;
 
   const order = weekdayOrder(config.calendar.week_start);
-  const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, 2));
+  const headers = order.map((d) => config.calendar.day_short_names[d] ?? "");
   const totalDays = daysInMonth(year, month);
   const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const leadingBlanks = order.indexOf(firstDow);
