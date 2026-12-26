@@ -3,17 +3,15 @@ export type PaperPreset = "hobonichi-weeks" | "b6-slim" | "a5" | "custom";
 export type PageMode = "single" | "spread";
 export type GridStyle = "square" | "dot" | "lined" | "blank";
 
-export type BlockScope = "any" | "monthly" | "weekly";
-export type BlockType =
-  | "cover"
-  | "header"
+export type PageScope = "any" | "monthly" | "weekly";
+export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
+export type BorderStyle = "none" | "thin" | "thick" | "dotted";
+export type TableLabelOrientation = "horizontal" | "vertical";
+export type TablePreset =
   | "yearly_overview"
-  | "month_grid"
-  | "table"
-  | "week_days"
   | "mini_calendar"
-  | "checklist"
-  | "grid";
+  | "month_calendar"
+  | "week_days";
 
 export interface MarginsMm {
   top: number;
@@ -21,6 +19,43 @@ export interface MarginsMm {
   inner: number;
   outer: number;
 }
+
+export interface ResolvedMargin {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export type MarginValue = number | string; // number = mm, or "2mm" / "1.5pt"
+export type MarginConfig =
+  | MarginValue
+  | {
+      top?: MarginValue;
+      right?: MarginValue;
+      bottom?: MarginValue;
+      left?: MarginValue;
+      x?: MarginValue;
+      y?: MarginValue;
+      inner?: MarginValue;
+      outer?: MarginValue;
+    };
+
+export interface ResolvedBorder {
+  top: BorderStyle;
+  right: BorderStyle;
+  bottom: BorderStyle;
+  left: BorderStyle;
+}
+
+export type BorderConfig =
+  | BorderStyle
+  | {
+      top?: BorderStyle;
+      right?: BorderStyle;
+      bottom?: BorderStyle;
+      left?: BorderStyle;
+    };
 
 export interface PaperConfig {
   preset: PaperPreset;
@@ -55,10 +90,10 @@ export interface GoodNotesConfig {
 export interface CalendarEventConfig {
   date: string; // YYYY-MM-DD
   label: string;
-  color?: string; // alias for bg_color
-  bg_color?: string; // 6-digit hex circle/badge background
-  text_color?: string; // 6-digit hex text color on badge
-  calendar_name?: string; // optional source calendar label
+  color?: string;
+  bg_color?: string;
+  text_color?: string;
+  calendar_name?: string;
 }
 
 export interface CalendarLegendConfig {
@@ -75,102 +110,146 @@ export interface CalendarIcsSourceConfig {
 
 export interface CalendarConfig {
   year: number;
-  start_date?: string; // YYYY-MM-DD
-  end_date?: string; // YYYY-MM-DD
+  start_date?: string;
+  end_date?: string;
   week_start: WeekStart;
   month_names: string[];
   month_short_names: string[];
-  day_short_names: string[]; // Indexed 0=Sun .. 6=Sat
-  weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
+  day_short_names: string[]; // 0=Sun .. 6=Sat
+  weekend_days: number[]; // 0=Sun .. 6=Sat
   events: CalendarEventConfig[];
   calendars: CalendarLegendConfig[];
   ics: CalendarIcsSourceConfig[];
 }
 
-export type TableLabelOrientation = "horizontal" | "vertical";
-export type TextAlign = "left" | "center" | "right";
-export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
-export type BorderStyle = "none" | "thin" | "thick";
-export type BorderConfig =
-  | BorderStyle
-  | {
-      left?: BorderStyle;
-      right?: BorderStyle;
-      top?: BorderStyle;
-      bottom?: BorderStyle;
-    };
+export interface TextItemConfig {
+  text: string;
+  x_align?: number; // [0, 1]
+  y_align?: number; // [0, 1]
+  margin?: MarginConfig;
+  text_color?: string; // hex or theme key ("ink"|"muted"|"accent"|"saturday_accent")
+  text_style?: TextStyle;
+  font_size?: number; // pt
+  rotate?: number; // degrees
+  bg_color?: string; // pill background hex
+  link_to?: string; // "overview" | "month" | "weeks" | custom anchor
+  opacity?: number; // [0, 1]
+}
 
-export interface TableRowObjectConfig {
-  name: string;
-  height?: number;
-  border?: BorderConfig;
+export type CellChildConfig =
+  | TextItemConfig
+  | { table: TableConfig };
+
+export interface CellConfig {
   bg_color?: string;
-  text_align?: TextAlign;
+  pattern?: GridStyle;
+  spacing_mm?: number;
+  border?: BorderConfig;
+
+  margin?: MarginConfig;
+  x_align?: number;
+  y_align?: number;
   text_color?: string;
   text_style?: TextStyle;
+  font_size?: number;
+  rotate?: number;
+
+  // Content shorthands (all compile into children[])
+  text?: string;
+  texts?: TextItemConfig[];
+  table?: TableConfig;
+  children?: CellChildConfig[];
+
+  // Direct table shorthands (lets a page or cell act as a table without extra nesting)
+  preset?: TablePreset;
+  rows?: TableRowsConfig;
+  columns?: TableColumnsConfig;
+  half?: "left" | "right" | "full";
+  show_legend?: boolean;
+  row_label?: string;
+  row_label_width?: string;
+  header_height?: string;
+}
+
+export interface TableRowObjectConfig extends CellConfig {
+  name?: string;
+  height?: number | string; // number (fr weight) or "9mm" / "1fr"
+  cells?: Record<string, CellConfig>; // optional row-first cell overrides by column name/index
 }
 
 export type TableRowsConfig =
   | "days_of_month"
   | "days_of_week"
+  | number
   | Array<string | TableRowObjectConfig>
-  | number;
+  | Record<string, TableRowObjectConfig | null>;
 
 export interface TableColumnObjectConfig {
-  name: string;
-  width?: number;
+  name?: string;
+  width?: number | string; // number (fr weight) or "12mm" / "2fr"
   label?: TableLabelOrientation;
   border?: BorderConfig;
   bg_color?: string;
-  text_align?: TextAlign;
+  pattern?: GridStyle;
+  spacing_mm?: number;
+  margin?: MarginConfig;
+  x_align?: number;
+  y_align?: number;
   text_color?: string;
   text_style?: TextStyle;
-  columns?: TableColumnEntryConfig[];
+  font_size?: number;
+  rotate?: number;
+  text?: string;
+  columns?: TableColumnsConfig; // recursive nested column groups
+  rows?: Record<string, CellConfig>; // Ergogen-style column -> row cell overrides!
 }
 
 export type TableColumnEntryConfig = string | TableColumnObjectConfig;
 
-export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[] | number;
+export type TableColumnsConfig =
+  | "days_of_week"
+  | number
+  | TableColumnEntryConfig[]
+  | Record<string, TableColumnObjectConfig | null>;
 
-export interface LeafBlockConfig {
-  block: BlockType;
-  size?: string; // e.g. "1fr", "2fr", "25mm"
-  title?: string;
-  subtitle?: string;
-  right?: string;
-  badge?: string;
-  show_year?: boolean;
-  show_meta?: boolean; // for cover footer (date range & paper specs)
-  link_to?: "overview" | "month" | "weeks";
-  next_link?: "weeks";
-  columns?: number | TableColumnsConfig;
-  rows?: number | TableRowsConfig;
-  row_label?: string; // header text for left label column (default "DAY" for calendar rows)
-  row_label_width?: string; // e.g. "11mm"
-  header_height?: string; // e.g. "18mm"
-  half?: "left" | "right" | "full"; // for month_grid
-  style?: GridStyle; // for grid
-  spacing_mm?: number; // for grid
-  pitch_mm?: number; // legacy alias for spacing_mm
-  border?: boolean; // for grid
+export interface TableConfig {
+  // Sizing & placement inside parent Cell
+  width?: string; // "100%" (default) or "32mm"
+  height?: string; // "100%" (default) or "24mm"
+  x_align?: number; // [0, 1]
+  y_align?: number; // [0, 1]
+  margin?: MarginConfig;
+
+  // Inherited defaults for cells
+  bg_color?: string;
+  pattern?: GridStyle;
+  spacing_mm?: number;
+  border?: BorderConfig;
+  text_color?: string;
+  text_style?: TextStyle;
+  font_size?: number;
+  rotate?: number;
+  text?: string;
+
+  // Optional calendar data generator
+  preset?: TablePreset;
+  half?: "left" | "right" | "full";
+  show_legend?: boolean;
+
+  // Explicit rows & columns
+  rows?: TableRowsConfig;
+  columns?: TableColumnsConfig;
+  row_label?: string;
+  row_label_width?: string;
+  header_height?: string;
 }
-
-export interface ContainerNodeConfig {
-  row?: true;
-  col?: true;
-  size?: string;
-  gap?: string; // e.g. "4mm"
-  items: LayoutNodeConfig[];
-}
-
-export type LayoutNodeConfig = LeafBlockConfig | ContainerNodeConfig;
 
 export interface PageTemplateConfig {
   name?: string;
   count?: number;
-  page?: LayoutNodeConfig[];
-  left?: LayoutNodeConfig[];
-  right?: LayoutNodeConfig[];
+  page?: CellConfig;
+  left?: CellConfig;
+  right?: CellConfig;
 }
 
 export interface WeeklyLoopEntryConfig extends PageTemplateConfig {
@@ -277,19 +356,14 @@ export const DEFAULT_THEME: ThemeConfig = {
   weekend_tint: "#F7F5F0",
 };
 
-export const BLOCK_SCOPE: Record<BlockType, BlockScope> = {
-  cover: "any",
-  header: "any",
+export const PRESET_SCOPE: Record<TablePreset, PageScope> = {
   yearly_overview: "any",
-  month_grid: "monthly",
-  table: "any",
-  week_days: "weekly",
   mini_calendar: "weekly",
-  checklist: "any",
-  grid: "any",
+  month_calendar: "monthly",
+  week_days: "weekly",
 };
 
-export const ALLOWED_TOKENS: Record<BlockScope, Set<string>> = {
+export const ALLOWED_TOKENS: Record<PageScope, Set<string>> = {
   any: new Set(["year", "date_range", "page_index", "page_total"]),
   monthly: new Set([
     "year",
@@ -313,822 +387,880 @@ export const ALLOWED_TOKENS: Record<BlockScope, Set<string>> = {
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const SIZE_RE = /^(\d+(?:\.\d+)?)(mm|fr)$/;
-const MM_RE = /^(\d+(?:\.\d+)?)mm$/;
+const TRACK_RE = /^(\d+(?:\.\d+)?)(mm|fr)$/;
+const DIM_RE = /^(\d+(?:\.\d+)?)(mm|%)$/;
+const LEN_RE = /^(\d+(?:\.\d+)?)(mm|pt)$/;
 const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
-const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick"]);
-const VALID_TEXT_ALIGNS = new Set<TextAlign>(["left", "center", "right"]);
+const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick", "dotted"]);
 const VALID_TEXT_STYLES = new Set<TextStyle>(["normal", "bold", "italic", "bold_italic"]);
+const VALID_PRESETS = new Set<TablePreset>([
+  "yearly_overview",
+  "mini_calendar",
+  "month_calendar",
+  "week_days",
+]);
+const THEME_COLOR_KEYS = new Set<keyof ThemeConfig>([
+  "ink",
+  "muted",
+  "accent",
+  "saturday_accent",
+  "grid_line",
+  "rule_line",
+  "surface",
+  "weekend_tint",
+]);
 
-function assertTextFormatting(obj: Record<string, unknown>, field: string): void {
-  if (obj.text_align !== undefined && !VALID_TEXT_ALIGNS.has(obj.text_align as TextAlign)) {
-    throw new Error(`Invalid config: "${field}.text_align" must be "left", "center", or "right".`);
-  }
-  if (obj.text_color !== undefined) {
-    assertHexColor(obj.text_color, `${field}.text_color`);
-  }
-  if (obj.text_style !== undefined && !VALID_TEXT_STYLES.has(obj.text_style as TextStyle)) {
-    throw new Error(
-      `Invalid config: "${field}.text_style" must be "normal", "bold", "italic", or "bold_italic".`,
-    );
-  }
-}
-
-export interface NormalizedBorders {
-  left: BorderStyle | null;
-  right: BorderStyle | null;
-  top: BorderStyle | null;
-  bottom: BorderStyle | null;
-}
-
-export function normalizeBorderConfig(raw: unknown, field: string): NormalizedBorders {
-  if (raw === undefined) {
-    return { left: null, right: null, top: null, bottom: null };
-  }
-  if (typeof raw === "string") {
-    if (!VALID_BORDER_STYLES.has(raw as BorderStyle)) {
-      throw new Error(
-        `Invalid config: "${field}" must be "none", "thin", "thick", or { left, right, top, bottom }.`,
-      );
+export function parseTrack(
+  raw: number | string | undefined,
+  fieldPath: string,
+  defaultVal: { value: number; unit: "mm" | "fr" } = { value: 1, unit: "fr" },
+): { value: number; unit: "mm" | "fr" } {
+  if (raw === undefined) return defaultVal;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) {
+      throw new Error(`${fieldPath} must be a positive number.`);
     }
-    const s = raw as BorderStyle;
-    return { left: s, right: s, top: s, bottom: s };
+    return { value: raw, unit: "fr" };
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error(
-      `Invalid config: "${field}" must be "none", "thin", "thick", or { left, right, top, bottom }.`,
-    );
-  }
-  const obj = raw as Record<string, unknown>;
-  const out: NormalizedBorders = { left: null, right: null, top: null, bottom: null };
-  for (const side of ["left", "right", "top", "bottom"] as const) {
-    if (obj[side] !== undefined) {
-      if (typeof obj[side] !== "string" || !VALID_BORDER_STYLES.has(obj[side] as BorderStyle)) {
-        throw new Error(
-          `Invalid config: "${field}.${side}" must be "none", "thin", or "thick".`,
-        );
-      }
-      out[side] = obj[side] as BorderStyle;
-    }
-  }
-  return out;
-}
-
-export interface ParsedSize {
-  unit: "mm" | "fr";
-  value: number;
-}
-
-export function parseSize(raw: string, field: string): ParsedSize {
-  const m = SIZE_RE.exec(raw.trim());
+  const m = TRACK_RE.exec(raw.trim());
   if (!m) {
-    throw new Error(
-      `Invalid config: "${field}" must be "<number>mm" or "<number>fr" (got ${JSON.stringify(raw)}).`,
-    );
+    throw new Error(`${fieldPath} ("${raw}") must be a number or "<number>mm" / "<number>fr".`);
   }
   const value = Number(m[1]);
   if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`Invalid config: "${field}" must be greater than 0.`);
+    throw new Error(`${fieldPath} ("${raw}") must be greater than 0.`);
   }
-  return { unit: m[2] as "mm" | "fr", value };
+  return { value, unit: m[2] as "mm" | "fr" };
 }
 
-export function parseGapMm(raw: string | undefined, field: string): number {
-  if (raw === undefined) return 2;
-  const m = MM_RE.exec(raw.trim());
+export function parseDim(
+  raw: string | undefined,
+  fieldPath: string,
+): { value: number; unit: "pct" | "mm" } {
+  if (raw === undefined) return { value: 100, unit: "pct" };
+  const m = DIM_RE.exec(raw.trim());
   if (!m) {
-    throw new Error(`Invalid config: "${field}" must be "<number>mm" (got ${JSON.stringify(raw)}).`);
+    throw new Error(`${fieldPath} ("${raw}") must be "<number>mm" or "<number>%".`);
+  }
+  const value = Number(m[1]);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`${fieldPath} ("${raw}") must be greater than 0.`);
+  }
+  return { value, unit: m[2] === "%" ? "pct" : "mm" };
+}
+
+export function parseLengthMm(raw: MarginValue, fieldPath: string): number {
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) {
+      throw new Error(`${fieldPath} must be a non-negative number.`);
+    }
+    return raw;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "0") return 0;
+  const m = LEN_RE.exec(trimmed);
+  if (!m) {
+    throw new Error(`${fieldPath} ("${raw}") must be a number (mm) or "<number>mm" / "<number>pt".`);
   }
   const value = Number(m[1]);
   if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`Invalid config: "${field}" must be >= 0mm.`);
+    throw new Error(`${fieldPath} ("${raw}") must be >= 0.`);
   }
-  return value;
+  return m[2] === "pt" ? (value * 25.4) / 72 : value;
 }
 
-function assertPositiveNumber(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    throw new Error(`Invalid config: "${field}" must be a positive number.`);
+export function resolveMarginConfig(
+  raw: MarginConfig | undefined,
+  fieldPath: string,
+  side: "left" | "right" = "right",
+  fallback: ResolvedMargin = { top: 0, right: 0, bottom: 0, left: 0 },
+): ResolvedMargin {
+  if (raw === undefined) return { ...fallback };
+  if (typeof raw === "number" || typeof raw === "string") {
+    const v = parseLengthMm(raw, fieldPath);
+    return { top: v, right: v, bottom: v, left: v };
   }
-  return value;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error(`${fieldPath} must be a number, length string, or margin object.`);
+  }
+  const x = raw.x !== undefined ? parseLengthMm(raw.x, `${fieldPath}.x`) : undefined;
+  const y = raw.y !== undefined ? parseLengthMm(raw.y, `${fieldPath}.y`) : undefined;
+  const inner = raw.inner !== undefined ? parseLengthMm(raw.inner, `${fieldPath}.inner`) : undefined;
+  const outer = raw.outer !== undefined ? parseLengthMm(raw.outer, `${fieldPath}.outer`) : undefined;
+
+  const sideLeft = side === "right" ? inner : outer;
+  const sideRight = side === "right" ? outer : inner;
+
+  return {
+    top: raw.top !== undefined ? parseLengthMm(raw.top, `${fieldPath}.top`) : (y ?? fallback.top),
+    bottom: raw.bottom !== undefined ? parseLengthMm(raw.bottom, `${fieldPath}.bottom`) : (y ?? fallback.bottom),
+    left: raw.left !== undefined ? parseLengthMm(raw.left, `${fieldPath}.left`) : (sideLeft ?? x ?? fallback.left),
+    right: raw.right !== undefined ? parseLengthMm(raw.right, `${fieldPath}.right`) : (sideRight ?? x ?? fallback.right),
+  };
 }
 
-function assertNonNegativeNumber(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`Invalid config: "${field}" must be a non-negative number.`);
+export function resolveBorderConfig(
+  raw: BorderConfig | undefined,
+  fieldPath: string,
+  fallback: ResolvedBorder = { top: "none", right: "none", bottom: "none", left: "none" },
+): ResolvedBorder {
+  if (raw === undefined) return { ...fallback };
+  if (typeof raw === "string") {
+    if (!VALID_BORDER_STYLES.has(raw as BorderStyle)) {
+      throw new Error(`${fieldPath} ("${raw}") must be one of: none, thin, thick, dotted.`);
+    }
+    const b = raw as BorderStyle;
+    return { top: b, right: b, bottom: b, left: b };
   }
-  return value;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error(`${fieldPath} must be a border style or { top, right, bottom, left }.`);
+  }
+  const pick = (side: "top" | "right" | "bottom" | "left"): BorderStyle => {
+    const v = raw[side];
+    if (v === undefined) return fallback[side];
+    if (!VALID_BORDER_STYLES.has(v)) {
+      throw new Error(`${fieldPath}.${side} ("${String(v)}") must be one of: none, thin, thick, dotted.`);
+    }
+    return v;
+  };
+  return {
+    top: pick("top"),
+    right: pick("right"),
+    bottom: pick("bottom"),
+    left: pick("left"),
+  };
 }
 
-function assertHexColor(value: unknown, field: string): string {
-  if (typeof value !== "string" || !HEX_COLOR_RE.test(value)) {
+export function validateAlign(value: number | undefined, fieldPath: string): void {
+  if (value === undefined) return;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`${fieldPath} must be a number in [0, 1] (0 = start/left/top, 1 = end/right/bottom).`);
+  }
+}
+
+export function resolveColor(
+  value: string | undefined,
+  theme: ThemeConfig,
+  fieldPath: string,
+): string | undefined {
+  if (value === undefined) return undefined;
+  if (THEME_COLOR_KEYS.has(value as keyof ThemeConfig)) {
+    return theme[value as keyof ThemeConfig];
+  }
+  if (!HEX_COLOR_RE.test(value)) {
     throw new Error(
-      `Invalid config: "${field}" must be a 6-digit hex color like "#262626" (got ${JSON.stringify(value)}).`,
+      `${fieldPath} ("${value}") must be a 6-digit hex color (e.g. #B84A39) or theme token (ink, muted, accent, saturday_accent).`,
     );
   }
   return value;
 }
 
-function assertIsoDate(value: unknown, field: string): string {
-  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) {
-    throw new Error(`Invalid config: "${field}" must be YYYY-MM-DD (got ${JSON.stringify(value)}).`);
+function validateHex(value: string, fieldPath: string): void {
+  if (!HEX_COLOR_RE.test(value)) {
+    throw new Error(`${fieldPath} ("${value}") must be a 6-digit hex color like #B84A39.`);
   }
-  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  if (
-    dt.getUTCFullYear() !== y ||
-    dt.getUTCMonth() !== m - 1 ||
-    dt.getUTCDate() !== d
-  ) {
-    throw new Error(`Invalid config: "${field}" is not a real calendar date ("${value}").`);
-  }
-  return value;
 }
 
-function validateTokens(text: string | undefined, scope: BlockScope, field: string): void {
+function assertNotReservedDayColor(hex: string, theme: ThemeConfig, fieldPath: string): void {
+  const norm = hex.toUpperCase();
+  const reserved = new Map<string, string>([
+    [theme.ink.toUpperCase(), "weekday ink"],
+    [theme.saturday_accent.toUpperCase(), "Saturday accent"],
+    [theme.accent.toUpperCase(), "Sunday accent"],
+  ]);
+  const hit = reserved.get(norm);
+  if (hit) {
+    throw new Error(
+      `${fieldPath} ("${hex}") cannot use reserved day font color (${hit}). Pick a lighter pastel background color instead.`,
+    );
+  }
+}
+
+function validateTokens(text: string | undefined, scope: PageScope, fieldPath: string): void {
   if (!text) return;
   const allowed = ALLOWED_TOKENS[scope];
   for (const match of text.matchAll(TOKEN_RE)) {
-    const token = match[1]!;
+    const token = match[1] ?? "";
     if (!allowed.has(token)) {
       throw new Error(
-        `Invalid config: unknown token "{{${token}}}" in "${field}" (allowed here: ${[...allowed].join(", ")}).`,
+        `Invalid token "{{${token}}}" in ${fieldPath} (scope "${scope}"). Allowed: ${[...allowed].join(", ")}.`,
       );
     }
   }
 }
 
-function scopeAllows(current: BlockScope, required: BlockScope): boolean {
-  if (required === "any") return true;
-  if (required === "monthly") return current === "monthly" || current === "weekly";
-  return current === "weekly";
+function validateIsoDate(value: string, fieldName: string): Date {
+  if (!ISO_DATE_RE.test(value)) {
+    throw new Error(`Invalid ${fieldName}: "${value}". Expected YYYY-MM-DD.`);
+  }
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    throw new Error(`Invalid calendar date for ${fieldName}: "${value}".`);
+  }
+  return dt;
 }
 
-function defaultSizeForNode(node: Record<string, unknown>): string {
-  if (node.block === "header") return "7.5mm";
-  return "1fr";
+function validateTextItem(
+  item: TextItemConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
+): void {
+  if (typeof item !== "object" || item === null || typeof item.text !== "string") {
+    throw new Error(`${fieldPath}.text must be a string.`);
+  }
+  validateTokens(item.text, scope, `${fieldPath}.text`);
+  validateAlign(item.x_align, `${fieldPath}.x_align`);
+  validateAlign(item.y_align, `${fieldPath}.y_align`);
+  if (item.margin !== undefined) resolveMarginConfig(item.margin, `${fieldPath}.margin`);
+  if (item.text_color !== undefined) resolveColor(item.text_color, theme, `${fieldPath}.text_color`);
+  if (item.bg_color !== undefined) resolveColor(item.bg_color, theme, `${fieldPath}.bg_color`);
+  if (item.text_style !== undefined && !VALID_TEXT_STYLES.has(item.text_style)) {
+    throw new Error(`${fieldPath}.text_style ("${String(item.text_style)}") must be normal, bold, italic, or bold_italic.`);
+  }
+  if (item.font_size !== undefined && (typeof item.font_size !== "number" || item.font_size <= 0)) {
+    throw new Error(`${fieldPath}.font_size must be a positive number.`);
+  }
+  if (item.rotate !== undefined && (typeof item.rotate !== "number" || !Number.isFinite(item.rotate))) {
+    throw new Error(`${fieldPath}.rotate must be a finite number (degrees).`);
+  }
+  if (item.opacity !== undefined && (typeof item.opacity !== "number" || item.opacity < 0 || item.opacity > 1)) {
+    throw new Error(`${fieldPath}.opacity must be in [0, 1].`);
+  }
 }
 
-function validateNodeList(
-  nodes: unknown,
-  scope: BlockScope,
-  axis: "col" | "row",
+function validateColumns(
+  cols: TableColumnsConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
+  depth = 1,
+): void {
+  if (depth > 6) {
+    throw new Error(`${fieldPath} exceeds maximum column nesting depth (6).`);
+  }
+  if (cols === "days_of_week") return;
+  if (typeof cols === "number") {
+    if (!Number.isInteger(cols) || cols < 1 || cols > 40) {
+      throw new Error(`${fieldPath} must be an integer between 1 and 40.`);
+    }
+    return;
+  }
+
+  const validateColObj = (c: TableColumnObjectConfig, p: string): void => {
+    if (c.name !== undefined) validateTokens(c.name, scope, `${p}.name`);
+    if (c.width !== undefined) parseTrack(c.width, `${p}.width`);
+    if (c.label !== undefined && c.label !== "horizontal" && c.label !== "vertical") {
+      throw new Error(`${p}.label ("${String(c.label)}") must be "horizontal" or "vertical".`);
+    }
+    if (c.border !== undefined) resolveBorderConfig(c.border, `${p}.border`);
+    if (c.bg_color !== undefined) resolveColor(c.bg_color, theme, `${p}.bg_color`);
+    if (c.pattern !== undefined && !VALID_GRID_STYLES.has(c.pattern)) {
+      throw new Error(`${p}.pattern ("${String(c.pattern)}") must be square, dot, lined, or blank.`);
+    }
+    if (c.margin !== undefined) resolveMarginConfig(c.margin, `${p}.margin`);
+    validateAlign(c.x_align, `${p}.x_align`);
+    validateAlign(c.y_align, `${p}.y_align`);
+    if (c.text_color !== undefined) resolveColor(c.text_color, theme, `${p}.text_color`);
+    if (c.text_style !== undefined && !VALID_TEXT_STYLES.has(c.text_style)) {
+      throw new Error(`${p}.text_style must be normal, bold, italic, or bold_italic.`);
+    }
+    if (c.font_size !== undefined && (typeof c.font_size !== "number" || c.font_size <= 0)) {
+      throw new Error(`${p}.font_size must be positive.`);
+    }
+    if (c.columns !== undefined) {
+      validateColumns(c.columns, scope, theme, `${p}.columns`, depth + 1);
+    }
+    if (c.rows !== undefined) {
+      if (typeof c.rows !== "object" || c.rows === null || Array.isArray(c.rows)) {
+        throw new Error(`${p}.rows must be a map of row keys to cell overrides.`);
+      }
+      for (const [rowKey, cellOverride] of Object.entries(c.rows)) {
+        if (cellOverride) {
+          validateCell(cellOverride, scope, theme, `${p}.rows["${rowKey}"]`, depth + 1);
+        }
+      }
+    }
+  };
+
+  if (Array.isArray(cols)) {
+    if (cols.length === 0) throw new Error(`${fieldPath} must not be empty.`);
+    cols.forEach((entry, idx) => {
+      if (typeof entry === "string") {
+        validateTokens(entry, scope, `${fieldPath}[${idx}]`);
+      } else if (typeof entry === "object" && entry !== null) {
+        validateColObj(entry, `${fieldPath}[${idx}]`);
+      } else {
+        throw new Error(`${fieldPath}[${idx}] must be a string or column object.`);
+      }
+    });
+    return;
+  }
+
+  if (typeof cols === "object" && cols !== null) {
+    const entries = Object.entries(cols);
+    if (entries.length === 0) throw new Error(`${fieldPath} must not be empty.`);
+    for (const [key, val] of entries) {
+      validateTokens(key, scope, `${fieldPath}["${key}"]`);
+      if (val !== null && val !== undefined) {
+        validateColObj(val, `${fieldPath}["${key}"]`);
+      }
+    }
+    return;
+  }
+
+  throw new Error(`${fieldPath} must be "days_of_week", a positive integer, a list, or an Ergogen column map.`);
+}
+
+function validateRows(
+  rows: TableRowsConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
   depth: number,
-  maxMm: number,
-  field: string,
-): LayoutNodeConfig[] {
-  if (!Array.isArray(nodes) || nodes.length === 0) {
-    throw new Error(`Invalid config: "${field}" must be a non-empty array of blocks.`);
+): void {
+  if (rows === "days_of_month") {
+    if (scope !== "monthly" && scope !== "weekly") {
+      throw new Error(`${fieldPath} = "days_of_month" requires monthly or weekly scope.`);
+    }
+    return;
+  }
+  if (rows === "days_of_week") {
+    if (scope !== "weekly") {
+      throw new Error(`${fieldPath} = "days_of_week" requires weekly scope.`);
+    }
+    return;
+  }
+  if (typeof rows === "number") {
+    if (!Number.isInteger(rows) || rows < 1 || rows > 100) {
+      throw new Error(`${fieldPath} must be an integer between 1 and 100.`);
+    }
+    return;
   }
 
-  let fixedSumMm = 0;
-
-  for (let i = 0; i < nodes.length; i++) {
-    const raw = nodes[i] as Record<string, unknown> | null;
-    const nodeField = `${field}[${i}]`;
-    if (!raw || typeof raw !== "object") {
-      throw new Error(`Invalid config: "${nodeField}" must be an object.`);
-    }
-
-    const isRow = "row" in raw;
-    const isCol = "col" in raw;
-    if (isRow || isCol) {
-      if (depth >= 2) {
-        throw new Error(
-          `Invalid config: "${nodeField}" exceeds maximum container nesting depth (2 levels: page -> row/col -> block).`,
-        );
+  const validateRowObj = (r: TableRowObjectConfig, p: string): void => {
+    if (r.name !== undefined) validateTokens(r.name, scope, `${p}.name`);
+    if (r.height !== undefined) parseTrack(r.height, `${p}.height`);
+    validateCell(r, scope, theme, p, depth + 1);
+    if (r.cells !== undefined) {
+      if (typeof r.cells !== "object" || r.cells === null || Array.isArray(r.cells)) {
+        throw new Error(`${p}.cells must be a map of column keys to cell configs.`);
       }
-      if (isRow && isCol) {
-        throw new Error(`Invalid config: "${nodeField}" cannot set both "row" and "col".`);
-      }
-      const sizeStr = raw.size !== undefined ? String(raw.size) : "1fr";
-      const parsed = parseSize(sizeStr, `${nodeField}.size`);
-      if (parsed.unit === "mm") fixedSumMm += parsed.value;
-      const gapMm = parseGapMm(raw.gap !== undefined ? String(raw.gap) : undefined, `${nodeField}.gap`);
-      const childAxis = isRow ? "row" : "col";
-      const childMaxMm =
-        childAxis === axis
-          ? parsed.unit === "mm"
-            ? parsed.value
-            : maxMm
-          : maxMm;
-      validateNodeList(raw.items, scope, childAxis, depth + 1, childMaxMm - gapMm, `${nodeField}.items`);
-      continue;
-    }
-
-    const blockType = raw.block as BlockType;
-    if (typeof blockType !== "string" || !(blockType in BLOCK_SCOPE)) {
-      throw new Error(
-        `Invalid config: unknown "${nodeField}.block" ${JSON.stringify(raw.block)} (valid blocks: ${Object.keys(BLOCK_SCOPE).join(", ")}).`,
-      );
-    }
-
-    const requiredScope = BLOCK_SCOPE[blockType];
-    if (!scopeAllows(scope, requiredScope)) {
-      throw new Error(
-        `Invalid config: "${nodeField}" uses block "${blockType}" which requires a "${requiredScope}" repeat loop.`,
-      );
-    }
-
-    const sizeStr = raw.size !== undefined ? String(raw.size) : defaultSizeForNode(raw);
-    const parsed = parseSize(sizeStr, `${nodeField}.size`);
-    if (parsed.unit === "mm") fixedSumMm += parsed.value;
-
-    validateTokens(raw.title as string | undefined, scope, `${nodeField}.title`);
-    validateTokens(raw.subtitle as string | undefined, scope, `${nodeField}.subtitle`);
-    validateTokens(raw.right as string | undefined, scope, `${nodeField}.right`);
-    validateTokens(raw.badge as string | undefined, scope, `${nodeField}.badge`);
-
-    if (blockType === "grid" && raw.style !== undefined && !VALID_GRID_STYLES.has(raw.style as GridStyle)) {
-      throw new Error(`Invalid config: invalid "${nodeField}.style" ${JSON.stringify(raw.style)}.`);
-    }
-    if (blockType === "grid" && (raw.spacing_mm !== undefined || raw.pitch_mm !== undefined)) {
-      const val = raw.spacing_mm ?? raw.pitch_mm;
-      assertPositiveNumber(val, `${nodeField}.spacing_mm`);
-    }
-    if (blockType === "yearly_overview" && raw.columns !== undefined) {
-      const cols = assertPositiveNumber(raw.columns, `${nodeField}.columns`);
-      if (!Number.isInteger(cols) || cols > 6) {
-        throw new Error(`Invalid config: "${nodeField}.columns" must be an integer 1..6.`);
+      for (const [colKey, cellCfg] of Object.entries(r.cells)) {
+        validateCell(cellCfg, scope, theme, `${p}.cells["${colKey}"]`, depth + 1);
       }
     }
-    if (blockType === "checklist" && raw.rows !== undefined) {
-      assertPositiveNumber(raw.rows, `${nodeField}.rows`);
-    }
-    if (blockType === "table") {
-      const r = raw.rows;
-      if (r === "days_of_month") {
-        if (!scopeAllows(scope, "monthly")) {
-          throw new Error(
-            `Invalid config: "${nodeField}.rows" = "days_of_month" requires a "monthly" repeat loop.`,
-          );
-        }
-      } else if (r === "days_of_week") {
-        if (!scopeAllows(scope, "weekly")) {
-          throw new Error(
-            `Invalid config: "${nodeField}.rows" = "days_of_week" requires a "weekly" repeat loop.`,
-          );
-        }
-      } else if (typeof r === "number") {
-        assertPositiveNumber(r, `${nodeField}.rows`);
-      } else if (Array.isArray(r)) {
-        if (r.length === 0) {
-          throw new Error(`Invalid config: "${nodeField}.rows" array must not be empty.`);
-        }
-        for (let ri = 0; ri < r.length; ri++) {
-          const rowEntry = r[ri] as Record<string, unknown> | string | null;
-          const rf = `${nodeField}.rows[${ri}]`;
-          if (typeof rowEntry === "string") continue;
-          if (!rowEntry || typeof rowEntry !== "object") {
-            throw new Error(`Invalid config: "${rf}" must be a string or row object.`);
-          }
-          if (typeof rowEntry.name !== "string") {
-            throw new Error(`Invalid config: "${rf}.name" must be a string.`);
-          }
-          if (rowEntry.height !== undefined) {
-            const h = assertPositiveNumber(rowEntry.height, `${rf}.height`);
-            if (h > 6) {
-              throw new Error(`Invalid config: "${rf}.height" must be between 0 and 6.`);
-            }
-          }
-          if (rowEntry.border !== undefined) {
-            normalizeBorderConfig(rowEntry.border, `${rf}.border`);
-          }
-          if (rowEntry.bg_color !== undefined) {
-            assertHexColor(rowEntry.bg_color, `${rf}.bg_color`);
-          }
-          assertTextFormatting(rowEntry, rf);
-        }
+  };
+
+  if (Array.isArray(rows)) {
+    if (rows.length === 0) throw new Error(`${fieldPath} must not be empty.`);
+    rows.forEach((entry, idx) => {
+      if (typeof entry === "string") {
+        validateTokens(entry, scope, `${fieldPath}[${idx}]`);
+      } else if (typeof entry === "object" && entry !== null) {
+        validateRowObj(entry, `${fieldPath}[${idx}]`);
       } else {
-        throw new Error(
-          `Invalid config: "${nodeField}.rows" must be "days_of_month", "days_of_week", a positive number, or a list of row labels.`,
-        );
+        throw new Error(`${fieldPath}[${idx}] must be a string or row object.`);
       }
-
-      const c = raw.columns;
-      if (c === "days_of_week") {
-        if (!scopeAllows(scope, "weekly")) {
-          throw new Error(
-            `Invalid config: "${nodeField}.columns" = "days_of_week" requires a "weekly" repeat loop.`,
-          );
-        }
-      } else if (typeof c === "number") {
-        const colCount = assertPositiveNumber(c, `${nodeField}.columns`);
-        if (!Number.isInteger(colCount) || colCount > 24) {
-          throw new Error(`Invalid config: "${nodeField}.columns" must be an integer 1..24.`);
-        }
-      } else if (Array.isArray(c) && c.length > 0) {
-        const validateColumnEntries = (entries: unknown[], cfBase: string, depth: number): void => {
-          if (depth > 6) {
-            throw new Error(`Invalid config: "${cfBase}" exceeds maximum column nesting depth (6).`);
-          }
-          for (let ci = 0; ci < entries.length; ci++) {
-            const entry = entries[ci] as Record<string, unknown> | string | null;
-            const cf = `${cfBase}[${ci}]`;
-            if (typeof entry === "string") continue;
-            if (!entry || typeof entry !== "object") {
-              throw new Error(`Invalid config: "${cf}" must be a string or column object.`);
-            }
-            if (typeof entry.name !== "string") {
-              throw new Error(`Invalid config: "${cf}.name" must be a string.`);
-            }
-            if (entry.border !== undefined) {
-              normalizeBorderConfig(entry.border, `${cf}.border`);
-            }
-            if (entry.bg_color !== undefined) {
-              assertHexColor(entry.bg_color, `${cf}.bg_color`);
-            }
-            assertTextFormatting(entry, cf);
-            if (
-              entry.label !== undefined &&
-              entry.label !== "horizontal" &&
-              entry.label !== "vertical"
-            ) {
-              throw new Error(
-                `Invalid config: "${cf}.label" must be "horizontal" or "vertical".`,
-              );
-            }
-            if (entry.columns !== undefined) {
-              if (!Array.isArray(entry.columns) || entry.columns.length === 0) {
-                throw new Error(`Invalid config: "${cf}.columns" must be a non-empty array.`);
-              }
-              validateColumnEntries(entry.columns, `${cf}.columns`, depth + 1);
-            } else {
-              if (entry.width !== undefined) {
-                const w = assertPositiveNumber(entry.width, `${cf}.width`);
-                if (w > 6) {
-                  throw new Error(`Invalid config: "${cf}.width" must be between 0 and 6.`);
-                }
-              }
-            }
-          }
-        };
-        validateColumnEntries(c, `${nodeField}.columns`, 1);
-      } else {
-        throw new Error(
-          `Invalid config: "${nodeField}.columns" must be "days_of_week" or a non-empty array of columns/groups/spacers.`,
-        );
-      }
-
-      if (raw.row_label_width !== undefined) {
-        parseGapMm(String(raw.row_label_width), `${nodeField}.row_label_width`);
-      }
-      if (raw.header_height !== undefined) {
-        parseGapMm(String(raw.header_height), `${nodeField}.header_height`);
-      }
-    }
+    });
+    return;
   }
 
-  if (fixedSumMm > maxMm + 0.5) {
-    throw new Error(
-      `Invalid config: fixed sizes in "${field}" total ${fixedSumMm.toFixed(1)}mm, which exceeds the available ${maxMm.toFixed(1)}mm.`,
+  if (typeof rows === "object" && rows !== null) {
+    const entries = Object.entries(rows);
+    if (entries.length === 0) throw new Error(`${fieldPath} must not be empty.`);
+    for (const [key, val] of entries) {
+      validateTokens(key, scope, `${fieldPath}["${key}"]`);
+      if (val !== null && val !== undefined) {
+        validateRowObj(val, `${fieldPath}["${key}"]`);
+      }
+    }
+    return;
+  }
+
+  throw new Error(`${fieldPath} must be "days_of_month", "days_of_week", a positive integer, a list, or a map.`);
+}
+
+function validateTable(
+  tbl: TableConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
+  depth = 1,
+): void {
+  if (depth > 8) {
+    throw new Error(`${fieldPath} exceeds maximum table nesting depth (8).`);
+  }
+  if (tbl.width !== undefined) parseDim(tbl.width, `${fieldPath}.width`);
+  if (tbl.height !== undefined) parseDim(tbl.height, `${fieldPath}.height`);
+  validateAlign(tbl.x_align, `${fieldPath}.x_align`);
+  validateAlign(tbl.y_align, `${fieldPath}.y_align`);
+  if (tbl.margin !== undefined) resolveMarginConfig(tbl.margin, `${fieldPath}.margin`);
+  if (tbl.bg_color !== undefined) resolveColor(tbl.bg_color, theme, `${fieldPath}.bg_color`);
+  if (tbl.pattern !== undefined && !VALID_GRID_STYLES.has(tbl.pattern)) {
+    throw new Error(`${fieldPath}.pattern ("${String(tbl.pattern)}") must be square, dot, lined, or blank.`);
+  }
+  if (tbl.spacing_mm !== undefined && (typeof tbl.spacing_mm !== "number" || tbl.spacing_mm <= 0)) {
+    throw new Error(`${fieldPath}.spacing_mm must be > 0.`);
+  }
+  if (tbl.border !== undefined) resolveBorderConfig(tbl.border, `${fieldPath}.border`);
+  if (tbl.text_color !== undefined) resolveColor(tbl.text_color, theme, `${fieldPath}.text_color`);
+  if (tbl.text_style !== undefined && !VALID_TEXT_STYLES.has(tbl.text_style)) {
+    throw new Error(`${fieldPath}.text_style must be normal, bold, italic, or bold_italic.`);
+  }
+  if (tbl.font_size !== undefined && (typeof tbl.font_size !== "number" || tbl.font_size <= 0)) {
+    throw new Error(`${fieldPath}.font_size must be positive.`);
+  }
+  if (tbl.text !== undefined) validateTokens(tbl.text, scope, `${fieldPath}.text`);
+  if (tbl.preset !== undefined) {
+    if (!VALID_PRESETS.has(tbl.preset)) {
+      throw new Error(`${fieldPath}.preset ("${String(tbl.preset)}") must be one of: ${[...VALID_PRESETS].join(", ")}.`);
+    }
+    const reqScope = PRESET_SCOPE[tbl.preset];
+    if (reqScope === "monthly" && scope === "any") {
+      throw new Error(`${fieldPath}.preset "${tbl.preset}" can only be used inside repeat: monthly or repeat: weekly.`);
+    }
+    if (reqScope === "weekly" && scope !== "weekly") {
+      throw new Error(`${fieldPath}.preset "${tbl.preset}" can only be used inside repeat: weekly.`);
+    }
+  }
+  if (tbl.half !== undefined && tbl.half !== "left" && tbl.half !== "right" && tbl.half !== "full") {
+    throw new Error(`${fieldPath}.half must be "left", "right", or "full".`);
+  }
+  if (tbl.row_label !== undefined) validateTokens(tbl.row_label, scope, `${fieldPath}.row_label`);
+  if (tbl.row_label_width !== undefined) parseLengthMm(tbl.row_label_width, `${fieldPath}.row_label_width`);
+  if (tbl.header_height !== undefined) parseLengthMm(tbl.header_height, `${fieldPath}.header_height`);
+  if (tbl.rows !== undefined) validateRows(tbl.rows, scope, theme, `${fieldPath}.rows`, depth);
+  if (tbl.columns !== undefined) validateColumns(tbl.columns, scope, theme, `${fieldPath}.columns`, 1);
+}
+
+function validateCell(
+  cell: CellConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
+  depth = 1,
+): void {
+  if (typeof cell !== "object" || cell === null || Array.isArray(cell)) {
+    throw new Error(`${fieldPath} must be a cell object.`);
+  }
+  if (cell.bg_color !== undefined) resolveColor(cell.bg_color, theme, `${fieldPath}.bg_color`);
+  if (cell.pattern !== undefined && !VALID_GRID_STYLES.has(cell.pattern)) {
+    throw new Error(`${fieldPath}.pattern ("${String(cell.pattern)}") must be square, dot, lined, or blank.`);
+  }
+  if (cell.spacing_mm !== undefined && (typeof cell.spacing_mm !== "number" || cell.spacing_mm <= 0)) {
+    throw new Error(`${fieldPath}.spacing_mm must be > 0.`);
+  }
+  if (cell.border !== undefined) resolveBorderConfig(cell.border, `${fieldPath}.border`);
+  if (cell.margin !== undefined) resolveMarginConfig(cell.margin, `${fieldPath}.margin`);
+  validateAlign(cell.x_align, `${fieldPath}.x_align`);
+  validateAlign(cell.y_align, `${fieldPath}.y_align`);
+  if (cell.text_color !== undefined) resolveColor(cell.text_color, theme, `${fieldPath}.text_color`);
+  if (cell.text_style !== undefined && !VALID_TEXT_STYLES.has(cell.text_style)) {
+    throw new Error(`${fieldPath}.text_style must be normal, bold, italic, or bold_italic.`);
+  }
+  if (cell.font_size !== undefined && (typeof cell.font_size !== "number" || cell.font_size <= 0)) {
+    throw new Error(`${fieldPath}.font_size must be positive.`);
+  }
+  if (cell.text !== undefined) validateTokens(cell.text, scope, `${fieldPath}.text`);
+  if (cell.texts !== undefined) {
+    if (!Array.isArray(cell.texts)) throw new Error(`${fieldPath}.texts must be an array.`);
+    cell.texts.forEach((t, i) => validateTextItem(t, scope, theme, `${fieldPath}.texts[${i}]`));
+  }
+  if (cell.table !== undefined) {
+    validateTable(cell.table, scope, theme, `${fieldPath}.table`, depth + 1);
+  }
+  if (cell.preset !== undefined || cell.rows !== undefined || cell.columns !== undefined) {
+    validateTable(
+      {
+        preset: cell.preset,
+        rows: cell.rows,
+        columns: cell.columns,
+        half: cell.half,
+        show_legend: cell.show_legend,
+        row_label: cell.row_label,
+        row_label_width: cell.row_label_width,
+        header_height: cell.header_height,
+      },
+      scope,
+      theme,
+      fieldPath,
+      depth + 1,
     );
   }
-
-  return nodes as LayoutNodeConfig[];
+  if (cell.children !== undefined) {
+    if (!Array.isArray(cell.children)) throw new Error(`${fieldPath}.children must be an array.`);
+    cell.children.forEach((ch, i) => {
+      if (typeof ch !== "object" || ch === null) {
+        throw new Error(`${fieldPath}.children[${i}] must be a text item or { table: ... }.`);
+      }
+      if ("table" in ch && ch.table !== undefined) {
+        validateTable(ch.table, scope, theme, `${fieldPath}.children[${i}].table`, depth + 1);
+      } else {
+        validateTextItem(ch as TextItemConfig, scope, theme, `${fieldPath}.children[${i}]`);
+      }
+    });
+  }
 }
 
 function validatePageTemplate(
-  entry: Record<string, unknown>,
-  scope: BlockScope,
-  availW: number,
-  availH: number,
-  field: string,
+  tpl: PageTemplateConfig,
+  scope: PageScope,
+  theme: ThemeConfig,
+  fieldPath: string,
 ): void {
-  validateTokens(entry.name as string | undefined, scope, `${field}.name`);
-  if (entry.count !== undefined) {
-    assertNonNegativeNumber(entry.count, `${field}.count`);
+  if (tpl.name !== undefined) validateTokens(tpl.name, scope, `${fieldPath}.name`);
+  if (tpl.count !== undefined && (!Number.isInteger(tpl.count) || tpl.count < 1 || tpl.count > 200)) {
+    throw new Error(`${fieldPath}.count must be an integer between 1 and 200.`);
   }
-  const hasSingle = entry.page !== undefined;
-  const hasSpread = entry.left !== undefined || entry.right !== undefined;
+
+  const hasSingle = tpl.page !== undefined;
+  const hasSpread = tpl.left !== undefined || tpl.right !== undefined;
   if (!hasSingle && !hasSpread) {
-    throw new Error(`Invalid config: "${field}" must define either "page" or "left"/"right".`);
+    throw new Error(`${fieldPath} must define either "page" or "left"/"right".`);
   }
   if (hasSingle && hasSpread) {
-    throw new Error(`Invalid config: "${field}" cannot define both "page" and "left"/"right".`);
+    throw new Error(`${fieldPath} cannot define both "page" and "left"/"right".`);
   }
-  if (hasSingle) {
-    validateNodeList(entry.page, scope, "col", 1, availH, `${field}.page`);
-  } else {
-    if (!entry.left || !entry.right) {
-      throw new Error(`Invalid config: "${field}" must define both "left" and "right" for a 2-page spread.`);
-    }
-    validateNodeList(entry.left, scope, "col", 1, availH, `${field}.left`);
-    validateNodeList(entry.right, scope, "col", 1, availH, `${field}.right`);
-  }
-  void availW;
+
+  if (tpl.page !== undefined) validateCell(tpl.page, scope, theme, `${fieldPath}.page`);
+  if (tpl.left !== undefined) validateCell(tpl.left, scope, theme, `${fieldPath}.left`);
+  if (tpl.right !== undefined) validateCell(tpl.right, scope, theme, `${fieldPath}.right`);
 }
 
-function validatePages(
-  rawPages: unknown,
-  availW: number,
-  availH: number,
-): PageEntryConfig[] {
-  if (!Array.isArray(rawPages) || rawPages.length === 0) {
-    throw new Error(`Invalid config: "pages" must be a non-empty array.`);
+function validatePages(pages: PageEntryConfig[], theme: ThemeConfig): void {
+  if (!Array.isArray(pages) || pages.length === 0) {
+    throw new Error("pages must be a non-empty array.");
   }
 
-  for (let i = 0; i < rawPages.length; i++) {
-    const entry = rawPages[i] as Record<string, unknown> | null;
-    const field = `pages[${i}]`;
-    if (!entry || typeof entry !== "object") {
-      throw new Error(`Invalid config: "${field}" must be an object.`);
-    }
-
-    const repeat = entry.repeat;
-    if (repeat === undefined) {
-      validatePageTemplate(entry, "any", availW, availH, field);
-    } else if (repeat === "weekly") {
-      validatePageTemplate(entry, "weekly", availW, availH, field);
-    } else if (repeat === "monthly") {
+  pages.forEach((entry, idx) => {
+    const p = `pages[${idx}]`;
+    if ("repeat" in entry && entry.repeat === "monthly") {
       if (entry.items !== undefined) {
         if (!Array.isArray(entry.items) || entry.items.length === 0) {
-          throw new Error(`Invalid config: "${field}.items" must be a non-empty array.`);
+          throw new Error(`${p}.items must be a non-empty array.`);
         }
-        for (let j = 0; j < entry.items.length; j++) {
-          const child = entry.items[j] as Record<string, unknown> | null;
-          const childField = `${field}.items[${j}]`;
-          if (!child || typeof child !== "object") {
-            throw new Error(`Invalid config: "${childField}" must be an object.`);
-          }
-          if (child.repeat === "weekly") {
-            validatePageTemplate(child, "weekly", availW, availH, childField);
-          } else if (child.repeat === undefined) {
-            validatePageTemplate(child, "monthly", availW, availH, childField);
+        entry.items.forEach((sub, j) => {
+          const sp = `${p}.items[${j}]`;
+          if ("repeat" in sub && sub.repeat === "weekly") {
+            validatePageTemplate(sub, "weekly", theme, sp);
           } else {
-            throw new Error(
-              `Invalid config: "${childField}.repeat" must be "weekly" or omitted inside a monthly loop.`,
-            );
+            validatePageTemplate(sub, "monthly", theme, sp);
           }
-        }
+        });
       } else {
-        validatePageTemplate(entry, "monthly", availW, availH, field);
+        validatePageTemplate(entry, "monthly", theme, p);
       }
+    } else if ("repeat" in entry && entry.repeat === "weekly") {
+      validatePageTemplate(entry, "weekly", theme, p);
     } else {
-      throw new Error(
-        `Invalid config: "${field}.repeat" must be "monthly" or "weekly" (got ${JSON.stringify(repeat)}).`,
-      );
+      validatePageTemplate(entry, "any", theme, p);
     }
-  }
-
-  return rawPages as PageEntryConfig[];
+  });
 }
 
-export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
+export function defaultPages(): PageEntryConfig[] {
   return [
     {
       name: "Cover",
-      page: [
-        {
-          block: "cover",
-          title: "Weekly Journal",
-          subtitle: "Hobonichi-Style Block Edition",
-          show_year: true,
-          size: "1fr",
-        },
-      ],
+      page: {
+        texts: [
+          { text: "{{year}}", x_align: 0, y_align: 0.32, font_size: 32, text_style: "bold", text_color: "accent" },
+          { text: "Weekly Journal", x_align: 0, y_align: 0.44, font_size: 16, text_style: "bold", text_color: "ink" },
+          { text: "Universal Tabular Edition", x_align: 0, y_align: 0.49, font_size: 8.5, text_color: "muted" },
+        ],
+      },
     },
     {
       name: "{{year}} Overview",
-      page: [
-        { block: "header", title: "{{year}} Overview", right: "Tap a month" },
-        { block: "yearly_overview", columns: 3, size: "1fr" },
-      ],
+      page: {
+        rows: [
+          {
+            height: "9mm",
+            border: { bottom: "thin" },
+            texts: [
+              { text: "{{year}} Overview", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold" },
+              { text: "Tap a month", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6.5, text_color: "muted" },
+            ],
+          },
+          {
+            height: "1fr",
+            margin: { top: "3mm" },
+            table: { preset: "yearly_overview", columns: 3 },
+          },
+        ],
+      },
     },
     {
       repeat: "monthly",
       items: [
         {
           name: "{{month_name}} {{year}} — Tracker",
-          left: [
-            {
-              block: "header",
-              title: "{{month_name}} {{year}}",
-              link_to: "overview",
-              next_link: "weeks",
-            },
-            {
-              block: "table",
-              rows: "days_of_month",
-              size: "1fr",
-              columns: [
-                {
-                  name: "Good Habits",
-                  label: "vertical",
-                  border: { right: "thick" },
-                  columns: [
-                    { name: "Sleep", width: 2, label: "horizontal" },
-                    "Exercise",
-                    "Deep Work",
-                    "Read",
-                  ],
+          left: {
+            rows: [
+              {
+                height: "9mm",
+                border: { bottom: "thin" },
+                texts: [
+                  { text: "{{month_name}} {{year}}", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold" },
+                  { text: "Overview", x_align: 0.78, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_color: "muted", link_to: "overview" },
+                  { text: "Weeks →", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_color: "accent", link_to: "weeks" },
+                ],
+              },
+              {
+                height: "1fr",
+                margin: { top: "3mm" },
+                table: {
+                  rows: "days_of_month",
+                  columns: {
+                    "Good Habits": {
+                      border: { right: "thick" },
+                      columns: {
+                        Sleep: { width: 2, label: "horizontal" },
+                        Exercise: { label: "vertical" },
+                        Read: { label: "vertical" },
+                      },
+                    },
+                    "Bad Habits": {
+                      columns: {
+                        "Late Night": { label: "vertical" },
+                        Scroll: { label: "vertical" },
+                      },
+                    },
+                  },
                 },
-                {
-                  name: "Bad Habits",
-                  label: "vertical",
-                  columns: ["Late Night", "Junk Food", "Scroll"],
+              },
+            ],
+          },
+          right: {
+            rows: [
+              {
+                height: "9mm",
+                border: { bottom: "thin" },
+                texts: [
+                  { text: "{{month_name}} Focus", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold" },
+                  { text: "Monthly Tracker", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6.5, text_color: "muted" },
+                ],
+              },
+              {
+                height: "5mm",
+                margin: { top: "3mm" },
+                text: "TOP PRIORITIES",
+                x_align: 0,
+                y_align: 0.8,
+                font_size: 5.8,
+                text_style: "bold",
+                text_color: "muted",
+              },
+              {
+                height: "34mm",
+                table: {
+                  rows: 4,
+                  columns: 1,
+                  border: { bottom: "thin" },
+                  x_align: 0,
+                  y_align: 0.5,
+                  text_color: "muted",
+                  font_size: 8,
                 },
-              ],
-            },
-          ],
-          right: [
-            { block: "header", title: "{{month_name}} Focus", right: "Monthly Tracker" },
-            { block: "checklist", title: "TOP PRIORITIES", rows: 4, size: "38mm" },
-            { block: "grid", title: "NOTES & REFLECTION", style: gridStyle, size: "1fr" },
-          ],
+              },
+              {
+                height: "5mm",
+                margin: { top: "3mm" },
+                text: "NOTES & REFLECTION",
+                x_align: 0,
+                y_align: 0.8,
+                font_size: 5.8,
+                text_style: "bold",
+                text_color: "muted",
+              },
+              {
+                height: "1fr",
+                pattern: "square",
+                border: "thin",
+              },
+            ],
+          },
         },
         {
           repeat: "weekly",
           name: "W{{iso_week}} ({{week_range}})",
-          left: [
-            {
-              block: "header",
-              title: "{{month_short}} {{year}} · {{week_range}}",
-              badge: "W{{iso_week}}",
-              link_to: "month",
-            },
-            { block: "week_days", size: "1fr" },
-            {
-              row: true,
-              size: "25mm",
-              gap: "4mm",
-              items: [
-                { block: "mini_calendar", size: "32mm" },
-                { block: "grid", title: "WEEKLY FOCUS", style: "lined", border: false, size: "1fr" },
-              ],
-            },
-          ],
-          right: [
-            { block: "header", title: "Notes & Tasks", link_to: "overview" },
-            { block: "grid", style: gridStyle, size: "1fr" },
-          ],
+          left: {
+            rows: [
+              {
+                height: "9mm",
+                border: { bottom: "thin" },
+                texts: [
+                  { text: "{{month_short}} {{year}} · {{week_range}}", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold", link_to: "month" },
+                  { text: "W{{iso_week}}", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_style: "bold", text_color: "muted", bg_color: "#F7F5F0" },
+                ],
+              },
+              {
+                height: "1fr",
+                margin: { top: "2mm" },
+                table: { preset: "week_days" },
+              },
+            ],
+          },
+          right: {
+            rows: [
+              {
+                height: "9mm",
+                border: { bottom: "thin" },
+                texts: [
+                  { text: "Notes & Tasks", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold" },
+                  { text: "Overview", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_color: "muted", link_to: "overview" },
+                ],
+              },
+              {
+                height: "1fr",
+                margin: { top: "2mm" },
+                pattern: "square",
+                border: "thin",
+                children: [
+                  {
+                    table: {
+                      preset: "mini_calendar",
+                      width: "32mm",
+                      height: "24mm",
+                      x_align: 1,
+                      y_align: 0,
+                      margin: "2mm",
+                      bg_color: "#FFFFFF",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
         },
-      ],
-    },
-    {
-      name: "Notes",
-      count: 4,
-      page: [
-        {
-          block: "header",
-          title: "Notes",
-          right: "{{page_index}} / {{page_total}}",
-          link_to: "overview",
-        },
-        { block: "grid", style: gridStyle, size: "1fr" },
       ],
     },
   ];
 }
 
 export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConfig {
-  if (!raw || typeof raw !== "object") {
-    throw new Error(`Invalid config: root document must be an object.`);
+  const year = raw.calendar?.year ?? new Date().getUTCFullYear();
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+    throw new Error(`Invalid calendar.year: ${String(year)}. Expected integer between 1900 and 2100.`);
   }
 
-  const year = raw.calendar?.year ?? new Date().getUTCFullYear() + 1;
-  if (!Number.isInteger(year) || year < 1900 || year > 2999) {
-    throw new Error(`Invalid config: "calendar.year" must be an integer between 1900 and 2999.`);
+  const startDate = raw.calendar?.start_date;
+  const endDate = raw.calendar?.end_date;
+  if (startDate !== undefined && endDate !== undefined) {
+    const s = validateIsoDate(startDate, "calendar.start_date");
+    const e = validateIsoDate(endDate, "calendar.end_date");
+    if (e.getTime() < s.getTime()) {
+      throw new Error(`calendar.end_date (${endDate}) must be on or after calendar.start_date (${startDate}).`);
+    }
+  } else if (startDate !== undefined || endDate !== undefined) {
+    throw new Error("Specify both calendar.start_date and calendar.end_date, or omit both to generate the full year.");
   }
 
-  const startDate =
-    raw.calendar?.start_date !== undefined
-      ? assertIsoDate(raw.calendar.start_date, "calendar.start_date")
-      : `${year}-01-01`;
-  const endDate =
-    raw.calendar?.end_date !== undefined
-      ? assertIsoDate(raw.calendar.end_date, "calendar.end_date")
-      : `${year}-12-31`;
-
-  if (startDate > endDate) {
-    throw new Error(
-      `Invalid config: "calendar.start_date" (${startDate}) must be <= "calendar.end_date" (${endDate}).`,
-    );
-  }
-
-  const weekStart = raw.calendar?.week_start ?? "monday";
+  const weekStart: WeekStart = raw.calendar?.week_start ?? "monday";
   if (weekStart !== "monday" && weekStart !== "sunday") {
-    throw new Error(`Invalid config: "calendar.week_start" must be "monday" or "sunday".`);
+    throw new Error(`Invalid calendar.week_start: "${String(weekStart)}". Expected "monday" or "sunday".`);
   }
 
-  const monthNames = raw.calendar?.month_names ?? DEFAULT_MONTH_NAMES;
-  if (!Array.isArray(monthNames) || monthNames.length !== 12) {
-    throw new Error(`Invalid config: "calendar.month_names" must have 12 entries.`);
+  const preset: PaperPreset = raw.paper?.preset ?? "hobonichi-weeks";
+  const presetDims = preset === "custom" ? PAPER_PRESETS["hobonichi-weeks"] : PAPER_PRESETS[preset];
+  const widthMm = raw.paper?.width_mm ?? presetDims.width_mm;
+  const heightMm = raw.paper?.height_mm ?? presetDims.height_mm;
+  if (widthMm <= 20 || heightMm <= 20) {
+    throw new Error(`Invalid paper dimensions: ${widthMm}x${heightMm}mm.`);
   }
 
-  const monthShortNames = raw.calendar?.month_short_names ?? DEFAULT_MONTH_SHORT_NAMES;
-  if (!Array.isArray(monthShortNames) || monthShortNames.length !== 12) {
-    throw new Error(`Invalid config: "calendar.month_short_names" must have 12 entries.`);
-  }
-
-  const dayShortNames = raw.calendar?.day_short_names ?? DEFAULT_DAY_SHORT_NAMES;
-  if (!Array.isArray(dayShortNames) || dayShortNames.length !== 7) {
-    throw new Error(`Invalid config: "calendar.day_short_names" must have 7 entries (Sun..Sat).`);
-  }
-
-  const weekendDays = raw.calendar?.weekend_days ?? [0, 6];
-  if (!Array.isArray(weekendDays)) {
-    throw new Error(`Invalid config: "calendar.weekend_days" must be an array of integers 0..6.`);
-  }
-  for (const d of weekendDays) {
-    if (!Number.isInteger(d) || d < 0 || d > 6) {
-      throw new Error(`Invalid config: "calendar.weekend_days" entries must be integers 0..6.`);
-    }
-  }
-
-  const rawEvents = raw.calendar?.events ?? [];
-  if (!Array.isArray(rawEvents)) {
-    throw new Error(`Invalid config: "calendar.events" must be an array of { date, label, color? }.`);
-  }
-  const events: CalendarEventConfig[] = rawEvents.map((ev, i) => {
-    const field = `calendar.events[${i}]`;
-    if (!ev || typeof ev !== "object") {
-      throw new Error(`Invalid config: "${field}" must be an object.`);
-    }
-    const date = assertIsoDate(ev.date, `${field}.date`);
-    if (typeof ev.label !== "string" || ev.label.trim().length === 0) {
-      throw new Error(`Invalid config: "${field}.label" must be a non-empty string.`);
-    }
-    const bgColor =
-      ev.bg_color !== undefined
-        ? assertHexColor(ev.bg_color, `${field}.bg_color`)
-        : ev.color !== undefined
-          ? assertHexColor(ev.color, `${field}.color`)
-          : undefined;
-    const textColor =
-      ev.text_color !== undefined
-        ? assertHexColor(ev.text_color, `${field}.text_color`)
-        : undefined;
-    return {
-      date,
-      label: ev.label.trim(),
-      ...(bgColor ? { bg_color: bgColor, color: bgColor } : {}),
-      ...(textColor ? { text_color: textColor } : {}),
-      ...(typeof ev.calendar_name === "string" && ev.calendar_name.trim()
-        ? { calendar_name: ev.calendar_name.trim() }
-        : {}),
-    };
-  });
-
-  const rawCalendars = raw.calendar?.calendars ?? [];
-  const calendars: CalendarLegendConfig[] = Array.isArray(rawCalendars)
-    ? rawCalendars.map((c, i) => ({
-        name: String(c?.name ?? `Calendar ${i + 1}`),
-        bg_color: assertHexColor(c?.bg_color ?? "#FDE2D8", `calendar.calendars[${i}].bg_color`),
-        text_color: assertHexColor(c?.text_color ?? DEFAULT_THEME.ink, `calendar.calendars[${i}].text_color`),
-      }))
-    : [];
-
-  const rawIcs = raw.calendar?.ics ?? [];
-  if (!Array.isArray(rawIcs)) {
-    throw new Error(`Invalid config: "calendar.ics" must be an array of { name, url, bg_color? }.`);
-  }
-  const defaultPastels = ["#FDE2D8", "#DBEAFE", "#DCFCE7", "#FEF3C7", "#EDE9FE", "#FCE7F3"];
-  const ics: CalendarIcsSourceConfig[] = rawIcs.map((entry, i) => {
-    const field = `calendar.ics[${i}]`;
-    if (!entry || typeof entry !== "object") {
-      throw new Error(`Invalid config: "${field}" must be an object.`);
-    }
-    const url = typeof entry.url === "string" ? entry.url.trim() : "";
-    if (!/^https?:\/\//i.test(url)) {
-      throw new Error(`Invalid config: "${field}.url" must be an http(s) URL.`);
-    }
-    const name =
-      typeof entry.name === "string" && entry.name.trim()
-        ? entry.name.trim()
-        : `Calendar ${i + 1}`;
-    const bgColor = assertHexColor(
-      entry.bg_color ?? defaultPastels[i % defaultPastels.length]!,
-      `${field}.bg_color`,
-    );
-    return { name, url, bg_color: bgColor };
-  });
-
-  const preset = raw.paper?.preset ?? "hobonichi-weeks";
-  if (
-    preset !== "hobonichi-weeks" &&
-    preset !== "b6-slim" &&
-    preset !== "a5" &&
-    preset !== "custom"
-  ) {
-    throw new Error(`Invalid config: unknown "paper.preset" "${String(preset)}".`);
-  }
-
-  const basePaper =
-    preset === "custom" ? PAPER_PRESETS["hobonichi-weeks"] : PAPER_PRESETS[preset];
-
-  const widthMm = assertPositiveNumber(
-    raw.paper?.width_mm ?? basePaper.width_mm,
-    "paper.width_mm",
-  );
-  const heightMm = assertPositiveNumber(
-    raw.paper?.height_mm ?? basePaper.height_mm,
-    "paper.height_mm",
-  );
-
-  const marginsMm: MarginsMm = {
-    top: assertNonNegativeNumber(
-      raw.paper?.margins_mm?.top ?? basePaper.margins_mm.top,
-      "paper.margins_mm.top",
-    ),
-    bottom: assertNonNegativeNumber(
-      raw.paper?.margins_mm?.bottom ?? basePaper.margins_mm.bottom,
-      "paper.margins_mm.bottom",
-    ),
-    inner: assertNonNegativeNumber(
-      raw.paper?.margins_mm?.inner ?? basePaper.margins_mm.inner,
-      "paper.margins_mm.inner",
-    ),
-    outer: assertNonNegativeNumber(
-      raw.paper?.margins_mm?.outer ?? basePaper.margins_mm.outer,
-      "paper.margins_mm.outer",
-    ),
-  };
-
-  const availW = widthMm - marginsMm.inner - marginsMm.outer;
-  const availH = heightMm - marginsMm.top - marginsMm.bottom;
-  if (availW < 20) {
-    throw new Error(`Invalid config: horizontal margins leave less than 20mm printable width.`);
-  }
-  if (availH < 30) {
-    throw new Error(`Invalid config: vertical margins leave less than 30mm printable height.`);
-  }
-
-  const pageMode = raw.paper?.page_mode ?? "single";
+  const pageMode: PageMode = raw.paper?.page_mode ?? "single";
   if (pageMode !== "single" && pageMode !== "spread") {
-    throw new Error(`Invalid config: "paper.page_mode" must be "single" or "spread".`);
+    throw new Error(`Invalid paper.page_mode: "${String(pageMode)}". Expected "single" or "spread".`);
   }
 
-  const gridStyle = raw.grid?.style ?? "square";
+  const gridStyle: GridStyle = raw.grid?.style ?? "square";
   if (!VALID_GRID_STYLES.has(gridStyle)) {
-    throw new Error(`Invalid config: invalid "grid.style" "${String(gridStyle)}".`);
+    throw new Error(`Invalid grid.style: "${String(gridStyle)}".`);
   }
-
-  const rawGrid = raw.grid as (DeepPartial<GridConfig> & { pitch_mm?: number }) | undefined;
-  const spacingMm = assertPositiveNumber(
-    rawGrid?.spacing_mm ?? rawGrid?.pitch_mm ?? 3.55,
-    "grid.spacing_mm",
-  );
+  const spacingMm = raw.grid?.spacing_mm ?? 3.55;
+  if (spacingMm <= 0) {
+    throw new Error(`Invalid grid.spacing_mm: ${String(spacingMm)}. Must be > 0.`);
+  }
 
   const theme: ThemeConfig = {
     font_family: raw.theme?.font_family ?? DEFAULT_THEME.font_family,
-    ink: assertHexColor(raw.theme?.ink ?? DEFAULT_THEME.ink, "theme.ink"),
-    muted: assertHexColor(raw.theme?.muted ?? DEFAULT_THEME.muted, "theme.muted"),
-    accent: assertHexColor(raw.theme?.accent ?? DEFAULT_THEME.accent, "theme.accent"),
-    saturday_accent: assertHexColor(
-      raw.theme?.saturday_accent ?? DEFAULT_THEME.saturday_accent,
-      "theme.saturday_accent",
-    ),
-    grid_line: assertHexColor(raw.theme?.grid_line ?? DEFAULT_THEME.grid_line, "theme.grid_line"),
-    rule_line: assertHexColor(raw.theme?.rule_line ?? DEFAULT_THEME.rule_line, "theme.rule_line"),
-    surface: assertHexColor(raw.theme?.surface ?? DEFAULT_THEME.surface, "theme.surface"),
-    weekend_tint: assertHexColor(
-      raw.theme?.weekend_tint ?? DEFAULT_THEME.weekend_tint,
-      "theme.weekend_tint",
-    ),
+    ink: raw.theme?.ink ?? DEFAULT_THEME.ink,
+    muted: raw.theme?.muted ?? DEFAULT_THEME.muted,
+    accent: raw.theme?.accent ?? DEFAULT_THEME.accent,
+    saturday_accent: raw.theme?.saturday_accent ?? DEFAULT_THEME.saturday_accent,
+    grid_line: raw.theme?.grid_line ?? DEFAULT_THEME.grid_line,
+    rule_line: raw.theme?.rule_line ?? DEFAULT_THEME.rule_line,
+    surface: raw.theme?.surface ?? DEFAULT_THEME.surface,
+    weekend_tint: raw.theme?.weekend_tint ?? DEFAULT_THEME.weekend_tint,
   };
-
-  // Prevent calendar badge backgrounds from colliding with reserved day font colors (ink, Sat, Sun).
-  const reservedTextColors = new Set([
-    theme.ink.toUpperCase(),
-    theme.accent.toUpperCase(),
-    theme.saturday_accent.toUpperCase(),
-  ]);
-  for (let i = 0; i < events.length; i++) {
-    const bg = events[i]!.bg_color;
-    if (bg && reservedTextColors.has(bg.toUpperCase())) {
-      throw new Error(
-        `Invalid config: "calendar.events[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
-      );
-    }
-  }
-  for (let i = 0; i < calendars.length; i++) {
-    const bg = calendars[i]!.bg_color;
-    if (reservedTextColors.has(bg.toUpperCase())) {
-      throw new Error(
-        `Invalid config: "calendar.calendars[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
-      );
-    }
-  }
-  for (let i = 0; i < ics.length; i++) {
-    const bg = ics[i]!.bg_color;
-    if (reservedTextColors.has(bg.toUpperCase())) {
-      throw new Error(
-        `Invalid config: "calendar.ics[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
-      );
-    }
+  for (const key of [
+    "ink",
+    "muted",
+    "accent",
+    "saturday_accent",
+    "grid_line",
+    "rule_line",
+    "surface",
+    "weekend_tint",
+  ] as const) {
+    validateHex(theme[key], `theme.${key}`);
   }
 
-  const goodnotes: GoodNotesConfig = {
-    hyperlinks: raw.goodnotes?.hyperlinks ?? true,
-    bookmarks: raw.goodnotes?.bookmarks ?? true,
-  };
+  const events: CalendarEventConfig[] = (raw.calendar?.events ?? []).map((ev, idx) => {
+    if (!ev || typeof ev.date !== "string" || typeof ev.label !== "string") {
+      throw new Error(`calendar.events[${idx}] must have "date" (YYYY-MM-DD) and "label".`);
+    }
+    validateIsoDate(ev.date, `calendar.events[${idx}].date`);
+    const bg = ev.bg_color ?? ev.color;
+    if (bg !== undefined) {
+      validateHex(bg, `calendar.events[${idx}].bg_color`);
+      assertNotReservedDayColor(bg, theme, `calendar.events[${idx}].bg_color`);
+    }
+    if (ev.text_color !== undefined) validateHex(ev.text_color, `calendar.events[${idx}].text_color`);
+    return {
+      date: ev.date,
+      label: ev.label,
+      ...(bg ? { color: bg, bg_color: bg } : {}),
+      ...(ev.text_color ? { text_color: ev.text_color } : {}),
+      ...(ev.calendar_name ? { calendar_name: ev.calendar_name } : {}),
+    };
+  });
 
-  const pages =
-    raw.pages !== undefined
-      ? validatePages(raw.pages, availW, availH)
-      : defaultPages(gridStyle);
+  const calendars: CalendarLegendConfig[] = (raw.calendar?.calendars ?? []).map((c, idx) => {
+    if (!c || typeof c.name !== "string" || typeof c.bg_color !== "string") {
+      throw new Error(`calendar.calendars[${idx}] must have "name" and "bg_color".`);
+    }
+    validateHex(c.bg_color, `calendar.calendars[${idx}].bg_color`);
+    assertNotReservedDayColor(c.bg_color, theme, `calendar.calendars[${idx}].bg_color`);
+    const textColor = c.text_color ?? theme.ink;
+    validateHex(textColor, `calendar.calendars[${idx}].text_color`);
+    return { name: c.name, bg_color: c.bg_color, text_color: textColor };
+  });
+
+  const ics: CalendarIcsSourceConfig[] = (raw.calendar?.ics ?? []).map((src, idx) => {
+    if (!src || typeof src.url !== "string" || !src.url.trim()) {
+      throw new Error(`calendar.ics[${idx}] must have a non-empty "url".`);
+    }
+    const url = src.url.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      throw new Error(`calendar.ics[${idx}].url must start with http:// or https://.`);
+    }
+    const bg = src.bg_color ?? "#FDE2D8";
+    validateHex(bg, `calendar.ics[${idx}].bg_color`);
+    assertNotReservedDayColor(bg, theme, `calendar.ics[${idx}].bg_color`);
+    return {
+      name: (src.name ?? "Calendar").trim() || "Calendar",
+      url,
+      bg_color: bg,
+    };
+  });
+
+  const pages = (raw.pages as PageEntryConfig[] | undefined) ?? defaultPages();
+  validatePages(pages, theme);
 
   return {
     calendar: {
@@ -1136,10 +1268,10 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       start_date: startDate,
       end_date: endDate,
       week_start: weekStart,
-      month_names: monthNames,
-      month_short_names: monthShortNames,
-      day_short_names: dayShortNames,
-      weekend_days: weekendDays,
+      month_names: raw.calendar?.month_names ?? DEFAULT_MONTH_NAMES,
+      month_short_names: raw.calendar?.month_short_names ?? DEFAULT_MONTH_SHORT_NAMES,
+      day_short_names: raw.calendar?.day_short_names ?? DEFAULT_DAY_SHORT_NAMES,
+      weekend_days: raw.calendar?.weekend_days ?? [0, 6],
       events,
       calendars,
       ics,
@@ -1148,7 +1280,12 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       preset,
       width_mm: widthMm,
       height_mm: heightMm,
-      margins_mm: marginsMm,
+      margins_mm: {
+        top: raw.paper?.margins_mm?.top ?? presetDims.margins_mm.top,
+        bottom: raw.paper?.margins_mm?.bottom ?? presetDims.margins_mm.bottom,
+        inner: raw.paper?.margins_mm?.inner ?? presetDims.margins_mm.inner,
+        outer: raw.paper?.margins_mm?.outer ?? presetDims.margins_mm.outer,
+      },
       page_mode: pageMode,
     },
     grid: {
@@ -1156,7 +1293,10 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       spacing_mm: spacingMm,
     },
     theme,
-    goodnotes,
+    goodnotes: {
+      hyperlinks: raw.goodnotes?.hyperlinks ?? true,
+      bookmarks: raw.goodnotes?.bookmarks ?? true,
+    },
     pages,
   };
 }
