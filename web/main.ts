@@ -10,11 +10,54 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v1";
+const STORAGE_KEY = "journalgen:yaml:v2";
 const PRESETS: Record<string, string> = {
   pilot: pilotPresetYaml,
   full: fullPresetYaml,
 };
+
+const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> = [
+  {
+    label: "grid",
+    title: "Empty square/dot/lined/blank grid block",
+    snippet: `- block: grid\n  title: NOTES\n  style: dot # square | dot | lined | blank\n  size: 1fr\n`,
+  },
+  {
+    label: "checklist",
+    title: "Checkboxes with ruled lines",
+    snippet: `- block: checklist\n  title: PRIORITIES\n  rows: 4\n  size: 36mm\n`,
+  },
+  {
+    label: "row",
+    title: "Horizontal split container",
+    snippet: `- row: true\n  size: 30mm\n  gap: 4mm\n  items:\n    - block: grid\n      style: dot\n      size: 1fr\n    - block: grid\n      style: lined\n      size: 1fr\n`,
+  },
+  {
+    label: "header",
+    title: "Page header with optional links/badge",
+    snippet: `- block: header\n  title: "{{month_short}} {{year}}"\n  link_to: overview\n`,
+  },
+  {
+    label: "habit_week",
+    title: "7-day mini habit tracker (inside weekly)",
+    snippet: `- block: habit_week\n  habits: [Water, Stretch, Read]\n  size: 24mm\n`,
+  },
+  {
+    label: "habit_month",
+    title: "Days 1–31 vertical habit matrix (inside monthly)",
+    snippet: `- block: habit_month\n  habits: [Sleep, Exercise, Read]\n  blank_cols: 2\n  size: 1fr\n`,
+  },
+  {
+    label: "week_days",
+    title: "7 horizontal day rows (inside weekly)",
+    snippet: `- block: week_days\n  size: 1fr\n`,
+  },
+  {
+    label: "mini_calendar",
+    title: "Compact month calendar (inside weekly)",
+    snippet: `- block: mini_calendar\n  size: 32mm\n`,
+  },
+];
 
 const fontUrls = [
   new URL("fonts/InterVariable.ttf", window.location.href).href,
@@ -39,6 +82,7 @@ const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
 const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
 const dlPlanBtn = document.getElementById("dl-plan") as HTMLButtonElement;
+const blockPalette = document.getElementById("block-palette") as HTMLDivElement;
 const spreadCount = document.getElementById("spread-count") as HTMLSpanElement;
 const spreadList = document.getElementById("spread-list") as HTMLUListElement;
 
@@ -95,24 +139,24 @@ function buildSampleConfig(fullCfg: JournalConfig): JournalConfig {
       ...fullCfg.calendar,
       end_date: clampedEnd,
     },
-    sections: fullCfg.sections.map((s) =>
-      s.type === "notes" ? { ...s, count: Math.min(s.count, 2) } : s,
+    pages: fullCfg.pages.map((p) =>
+      p.count !== undefined ? { ...p, count: Math.min(p.count, 2) } : p,
     ),
   };
 }
 
 function renderStructureList(plan: JournalPlan): void {
-  spreadCount.textContent = String(plan.spreads.length);
+  spreadCount.textContent = String(plan.units.length);
   spreadList.innerHTML = "";
   const frag = document.createDocumentFragment();
-  for (const s of plan.spreads) {
+  for (const u of plan.units) {
     const li = document.createElement("li");
     li.className = "spread-item";
     const label = document.createElement("span");
-    label.textContent = s.bookmark || s.anchor;
+    label.textContent = u.bookmark || u.anchor;
     const kind = document.createElement("span");
     kind.className = "spread-kind";
-    kind.textContent = s.kind.replace("_", " ");
+    kind.textContent = u.kind;
     li.append(label, kind);
     frag.appendChild(li);
   }
@@ -201,14 +245,14 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   }
 
   if (res.kind === "svg") {
-    if (res.id !== latestPreviewReqId) return; // stale preview
+    if (res.id !== latestPreviewReqId) return;
     svgContainer.innerHTML = res.svg;
     showError(null);
     const scopeTag = scopeSelect.value === "sample" ? "sample" : "full";
-    const fullSpreads = lastFullPlan?.spreads.length ?? 0;
+    const totalUnits = lastFullPlan?.units.length ?? 0;
     const p = lastFullPlan?.paper;
     pageMeta.textContent = p
-      ? `${p.width_mm}×${p.height_mm}mm · ${p.page_mode} · ${fullSpreads} spreads total`
+      ? `${p.width_mm}×${p.height_mm}mm · ${p.page_mode} · ${totalUnits} units total`
       : "";
     setStatus(`Ready (${scopeTag}) · ${res.elapsedMs}ms`, "ok");
   } else if (res.kind === "pdf") {
@@ -249,6 +293,31 @@ const editor = new EditorView({
     }),
   ],
 });
+
+// Populate click-to-insert Block Palette (preserves current line indentation!)
+for (const item of BLOCK_SNIPPETS) {
+  const btn = document.createElement("button");
+  btn.className = "block-chip";
+  btn.textContent = `+ ${item.label}`;
+  btn.title = item.title;
+  btn.addEventListener("click", () => {
+    const pos = editor.state.selection.main.head;
+    const line = editor.state.doc.lineAt(pos);
+    const indent = /^(\s*)/.exec(line.text)?.[1] ?? "";
+    const indented = item.snippet
+      .split("\n")
+      .map((l) => (l.length > 0 ? indent + l : l))
+      .join("\n");
+    const insertAt = line.to;
+    const prefix = line.text.trim().length > 0 ? "\n" : "";
+    editor.dispatch({
+      changes: { from: insertAt, to: insertAt, insert: prefix + indented },
+      selection: { anchor: insertAt + prefix.length + indented.length },
+    });
+    editor.focus();
+  });
+  blockPalette.appendChild(btn);
+}
 
 function loadPreset(key: string): void {
   const doc = PRESETS[key] ?? pilotPresetYaml;

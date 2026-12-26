@@ -5,20 +5,14 @@ import {
   type TypstCompiler,
   type TypstRenderer,
 } from "@myriaddreamin/typst.ts";
-
-const FORMAT_VECTOR = 0;
-const FORMAT_PDF = 1;
 import compilerWasmUrl from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url";
 import rendererWasmUrl from "@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm?url";
 
+import blocksTyp from "../templates/blocks.typ?raw";
 import mainTyp from "../templates/main.typ?raw";
-import commonTyp from "../templates/modules/common.typ?raw";
-import coverTyp from "../templates/modules/cover.typ?raw";
-import monthlyCalendarTyp from "../templates/modules/monthly_calendar.typ?raw";
-import monthlyTrackerTyp from "../templates/modules/monthly_tracker.typ?raw";
-import notesTyp from "../templates/modules/notes.typ?raw";
-import weeklyHobonichiTyp from "../templates/modules/weekly_hobonichi.typ?raw";
-import yearlyTyp from "../templates/modules/yearly.typ?raw";
+
+const FORMAT_VECTOR = 0;
+const FORMAT_PDF = 1;
 
 export type WorkerRequest =
   | { id: number; kind: "svg"; planJson: string; fontUrls: string[] }
@@ -46,13 +40,7 @@ async function ensureReady(
     });
 
     compiler.addSource("/main.typ", mainTyp);
-    compiler.addSource("/modules/common.typ", commonTyp);
-    compiler.addSource("/modules/cover.typ", coverTyp);
-    compiler.addSource("/modules/yearly.typ", yearlyTyp);
-    compiler.addSource("/modules/monthly_tracker.typ", monthlyTrackerTyp);
-    compiler.addSource("/modules/monthly_calendar.typ", monthlyCalendarTyp);
-    compiler.addSource("/modules/weekly_hobonichi.typ", weeklyHobonichiTyp);
-    compiler.addSource("/modules/notes.typ", notesTyp);
+    compiler.addSource("/blocks.typ", blocksTyp);
 
     const renderer = createTypstRenderer();
     await renderer.init({

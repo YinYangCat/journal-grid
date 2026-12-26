@@ -323,6 +323,36 @@ body {
   font-size: 11px;
 }
 
+.panel-hint {
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.block-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.block-chip {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 3px 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.block-chip:hover {
+  border-color: var(--green);
+  color: #8ce5ab;
+}
+
 .output-list {
   display: flex;
   flex-direction: column;
