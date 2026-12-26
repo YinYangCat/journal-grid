@@ -72,9 +72,9 @@ test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors,
   assert.throws(
     () =>
       resolveConfig({
-        pages: [{ page: { fill: "week_days" } }],
+        pages: [{ page: { rows: "days_of_week" } }],
       }),
-    /can only be used inside repeat: weekly/,
+    /requires weekly scope/,
   );
 
   assert.throws(
@@ -233,7 +233,21 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
                 { text: "{{week_range}}", x_align: 1, y_align: 1, font_size: 6, text_color: "muted" },
               ],
             },
-            { height: "1fr", table: { fill: "week_days" } },
+            {
+              height: "1fr",
+              table: {
+                rows: "days_of_week",
+                columns: {
+                  date: { width: "11.5mm", fill: "day_stack", border: { left: "none", right: "thin", bottom: "thin" } },
+                  notes: {
+                    width: "1fr",
+                    fill: "day_events",
+                    border: { left: "none", bottom: "thin" },
+                    table: { rows: [{ border: { bottom: "dotted" } }, {}] },
+                  },
+                },
+              },
+            },
           ],
         },
         right: {
@@ -331,7 +345,18 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
         repeat: "monthly",
         items: [
           { page: { table: { fill: "month_calendar", half: "full" } } },
-          { repeat: "weekly", page: { table: { fill: "week_days" } } },
+          {
+            repeat: "weekly",
+            page: {
+              table: {
+                rows: "days_of_week",
+                columns: {
+                  date: { width: "11.5mm", fill: "day_stack" },
+                  notes: { width: "1fr", fill: "day_events" },
+                },
+              },
+            },
+          },
         ],
       },
     ],

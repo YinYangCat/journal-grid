@@ -784,104 +784,6 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
   };
 }
 
-function buildWeekDaysTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
-  const { config } = ctx;
-  const th = config.theme;
-  const wk = ctx.week!;
-  const base = defaultStyle(config);
-
-  const rows: ResolvedCell[][] = wk.days.map((d) => {
-    const clr = reservedDayColor(d, th);
-    const bg = d.is_weekend ? th.weekend_tint : null;
-    const opacity = d.in_range ? 1 : 0.45;
-
-    const dateCell = emptyCell({
-      bg_color: bg,
-      border: { top: "none", right: "thin", bottom: "thin", left: "none" },
-      children: [
-        makeText(String(d.day), base, {
-          x_align: 0,
-          y_align: 0,
-          margin: { top: 0.8, right: 0.5, bottom: 0, left: 0.6 },
-          font_size: d.badge_colors.length > 0 ? 9 : 10,
-          text_style: "bold",
-          text_color: clr,
-          badge_colors: d.badge_colors,
-          opacity,
-        }),
-        makeText(d.day_short.toUpperCase(), base, {
-          x_align: 0,
-          y_align: 0.55,
-          margin: { top: 0, right: 0.5, bottom: 0, left: 0.6 },
-          font_size: 5.5,
-          text_color: d.is_weekend ? clr : th.muted,
-          opacity,
-        }),
-      ],
-    });
-
-    // Right writing cell: nested 2-row table so the Hobonichi dotted midline is pure table border!
-    const topHalfChildren: ResolvedTextItem[] = d.events.slice(0, 2).map((ev, idx) =>
-      makeText(ev.label, base, {
-        x_align: 1,
-        y_align: idx === 0 ? 0 : 0.75,
-        margin: { top: 0.7, right: 0.7, bottom: 0.4, left: 0.7 },
-        font_size: 5,
-        text_color: th.ink,
-        bg_color: ev.bg_color ?? th.weekend_tint,
-      }),
-    );
-
-    const writingSubTable: ResolvedTable = {
-      kind: "table",
-      width: { value: 100, unit: "pct" },
-      height: { value: 100, unit: "pct" },
-      x_align: 0.5,
-      y_align: 0.5,
-      margin: { top: 0, right: 0.5, bottom: 0, left: 1.5 },
-      bg_color: null,
-      col_tracks: [{ value: 1, unit: "fr" }],
-      row_tracks: [
-        { value: 1, unit: "fr" },
-        { value: 1, unit: "fr" },
-      ],
-      cells: [
-        [
-          emptyCell({
-            border: { top: "none", right: "none", bottom: "dotted", left: "none" },
-            children: topHalfChildren,
-          }),
-        ],
-        [emptyCell()],
-      ],
-    };
-
-    const writingCell = emptyCell({
-      bg_color: bg,
-      border: { top: "none", right: "none", bottom: "thin", left: "none" },
-      children: [writingSubTable],
-    });
-
-    return [dateCell, writingCell];
-  });
-
-  return {
-    kind: "table",
-    width: parseDim(tbl.width, "table.width"),
-    height: parseDim(tbl.height, "table.height"),
-    x_align: tbl.x_align ?? 0.5,
-    y_align: tbl.y_align ?? 0.5,
-    margin: resolveMarginConfig(tbl.margin, "table.margin"),
-    bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
-    col_tracks: [
-      { value: 11.5, unit: "mm" },
-      { value: 1, unit: "fr" },
-    ],
-    row_tracks: Array.from({ length: 7 }, () => ({ value: 1, unit: "fr" as const })),
-    cells: rows,
-  };
-}
-
 // ---- Recursive Column & General Table Builder ----
 
 interface LeafCol {
@@ -890,6 +792,7 @@ interface LeafCol {
   fill: ColumnFill | null;
   border: ResolvedBorder;
   style: StyleCtx;
+  table: TableConfig | null;
   rowOverrides: Record<string, CellConfig>;
 }
 
@@ -1007,6 +910,7 @@ function flattenColumns(
         fill: node.cfg.fill ?? null,
         border: b,
         style,
+        table: node.cfg.table ?? null,
         rowOverrides: node.cfg.rows ?? {},
       });
       return 1;
@@ -1046,6 +950,7 @@ function flattenColumns(
 
 interface NormRow {
   key: string;
+  day: PlannedDay | null;
   dayLabel: string | null;
   height: TrackSpec;
   shaded: boolean;
@@ -1064,6 +969,7 @@ function expandDaysOfMonthRows(baseCfg: TableRowObjectConfig, ctx: BuildContext)
     const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, ctx.rangeStartIso, ctx.rangeEndIso, ctx.eventMap);
     out.push({
       key: String(d),
+      day,
       dayLabel: `${day.day} ${day.day_short}`,
       height: h,
       shaded: day.is_weekend || day.is_holiday,
@@ -1079,10 +985,11 @@ function expandDaysOfWeekRows(baseCfg: TableRowObjectConfig, ctx: BuildContext):
   const h = parseTrack(baseCfg.height, "rows.days_of_week.height");
   return ctx.week!.days.map((day) => ({
     key: String(day.day),
+    day,
     dayLabel: `${day.day} ${day.day_short}`,
     height: h,
-    shaded: day.is_weekend || day.is_holiday,
-    toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
+    shaded: day.is_weekend,
+    toneColor: reservedDayColor(day, th),
     cfg: baseCfg,
   }));
 }
@@ -1092,7 +999,7 @@ function normalizeRows(
   ctx: BuildContext,
 ): NormRow[] {
   if (raw === undefined) {
-    return [{ key: "1", dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: {} }];
+    return [{ key: "1", day: null, dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: {} }];
   }
   if (raw === "days_of_month") {
     return expandDaysOfMonthRows({}, ctx);
@@ -1103,6 +1010,7 @@ function normalizeRows(
   if (typeof raw === "number") {
     return Array.from({ length: raw }, (_, i) => ({
       key: String(i + 1),
+      day: null,
       dayLabel: null,
       height: { value: 1, unit: "fr" },
       shaded: false,
@@ -1114,11 +1022,12 @@ function normalizeRows(
     return raw.map((entry, idx) => {
       if (typeof entry === "string") {
         const key = expandTokens(entry, ctx) || String(idx + 1);
-        return { key, dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: { text: key } };
+        return { key, day: null, dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: { text: key } };
       }
       const key = entry.name ? expandTokens(entry.name, ctx) : String(idx + 1);
       return {
         key,
+        day: null,
         dayLabel: null,
         height: parseTrack(entry.height, `rows[${idx}].height`),
         shaded: false,
@@ -1138,6 +1047,7 @@ function normalizeRows(
     } else {
       out.push({
         key,
+        day: null,
         dayLabel: null,
         height: parseTrack(cfg.height, `rows["${key}"].height`),
         shaded: false,
@@ -1316,7 +1226,6 @@ function buildTable(
   if (tbl.fill === "months") return buildMonthsTable(tbl, ctx);
   if (tbl.fill === "calendar_legend") return buildCalendarLegendTable(tbl, ctx);
   if (tbl.fill === "month_calendar") return buildMonthCalendarTable(tbl, ctx);
-  if (tbl.fill === "week_days") return buildWeekDaysTable(tbl, ctx);
   if (tbl.fill === "mini_calendar") {
     const wk = ctx.week!;
     const mid = wk.days[3]!;
@@ -1449,6 +1358,7 @@ function buildTable(
       const combinedOverride: CellConfig = {
         ...(tbl.text !== undefined ? { text: tbl.text } : {}),
         ...(tbl.shape !== undefined ? { shape: tbl.shape } : {}),
+        ...(leaf.table !== null ? { table: leaf.table } : {}),
         ...(autoDayText !== undefined ? { text: autoDayText } : {}),
         ...(nr.cfg.text !== undefined ? { text: nr.cfg.text } : {}),
         ...(nr.cfg.texts !== undefined ? { texts: nr.cfg.texts } : {}),
@@ -1459,6 +1369,47 @@ function buildTable(
       };
 
       const cell = buildCellFromConfig(combinedOverride, mergedStyle, mergedBorder, ctx, side);
+
+      // Column fillers for weekly / daily rows: day_stack & day_events
+      if (leaf.fill === "day_stack" && nr.day && colOverride?.text === undefined && colOverride?.texts === undefined) {
+        const d = nr.day;
+        const clr = reservedDayColor(d, th);
+        const opacity = d.in_range ? 1 : 0.45;
+        cell.children.push(
+          makeText(String(d.day), mergedStyle, {
+            x_align: mergedStyle.x_align,
+            y_align: 0,
+            margin: { top: 0.8, right: 0.5, bottom: 0, left: 0.6 },
+            font_size: d.badge_colors.length > 0 ? 9 : 10,
+            text_style: "bold",
+            text_color: clr,
+            badge_colors: d.badge_colors,
+            opacity,
+          }),
+          makeText(d.day_short.toUpperCase(), mergedStyle, {
+            x_align: mergedStyle.x_align,
+            y_align: 0.55,
+            margin: { top: 0, right: 0.5, bottom: 0, left: 0.6 },
+            font_size: 5.5,
+            text_color: d.is_weekend ? clr : th.muted,
+            opacity,
+          }),
+        );
+      } else if (leaf.fill === "day_events" && nr.day && nr.day.events.length > 0) {
+        nr.day.events.slice(0, 2).forEach((ev, idx) => {
+          cell.children.push(
+            makeText(ev.label, mergedStyle, {
+              x_align: leaf.style.x_align === 0 ? 1 : leaf.style.x_align,
+              y_align: idx === 0 ? 0 : 0.38,
+              margin: { top: 0.7, right: 0.7, bottom: 0.4, left: 0.7 },
+              font_size: 5,
+              text_color: th.ink,
+              bg_color: ev.bg_color ?? th.weekend_tint,
+            }),
+          );
+        });
+      }
+
       rowCells.push(cell);
       c++;
     }

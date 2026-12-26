@@ -363,7 +363,29 @@ pages:
               margin:
                 top: 2mm
               table:
-                fill: week_days
+                rows: days_of_week
+                columns:
+                  date:
+                    width: 11.5mm
+                    fill: day_stack
+                    border:
+                      left: none
+                      right: thin
+                      bottom: thin
+                  notes:
+                    width: 1fr
+                    fill: day_events
+                    border:
+                      left: none
+                      bottom: thin
+                    table:
+                      margin:
+                        left: 1.5mm
+                        right: 0.5mm
+                      rows:
+                        - border:
+                            bottom: dotted
+                        - {}
         right:
           rows:
             - height: 9mm

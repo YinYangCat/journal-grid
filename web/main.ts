@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v18";
+const STORAGE_KEY = "journalgen:yaml:v19";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
@@ -153,9 +153,36 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
     ].join("\n"),
   },
   {
-    label: "week_days",
-    title: "7-day weekly table (inside weekly repeat)",
-    snippet: "- height: 1fr\n  table:\n    fill: week_days\n",
+    label: "weekly table",
+    title: "7-day weekly table (inside weekly repeat) with date stack & dotted midline",
+    snippet: [
+      "- height: 1fr",
+      "  table:",
+      "    rows: days_of_week",
+      "    columns:",
+      "      date:",
+      "        width: 11.5mm",
+      "        fill: day_stack",
+      "        border:",
+      "          left: none",
+      "          right: thin",
+      "          bottom: thin",
+      "      notes:",
+      "        width: 1fr",
+      "        fill: day_events",
+      "        border:",
+      "          left: none",
+      "          bottom: thin",
+      "        table:",
+      "          margin:",
+      "            left: 1.5mm",
+      "            right: 0.5mm",
+      "          rows:",
+      "            - border:",
+      "                bottom: dotted",
+      "            - {}",
+      "",
+    ].join("\n"),
   },
   {
     label: "mini_calendar",
