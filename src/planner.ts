@@ -1376,16 +1376,18 @@ function buildTable(
   }
 
   const tf = expandTextStyle(tbl.text_style, tbl.font_weight, tbl.font_style);
+  // A table's own `margin` positions the table inside its parent cell; never leak parent `margin` into inner cells!
   const tableStyle = mergeStyle(inherited, {
     x_align: tbl.x_align,
     y_align: tbl.y_align,
+    margin: { ...ZERO_MARGIN },
     text_color: resolveColor(tbl.text_color, th, "table.text_color"),
     font_weight: tf.font_weight,
     font_style: tf.font_style,
     font_size: tbl.font_size,
     rotate: tbl.rotate,
-    bg_color: tbl.bg_color !== undefined ? (resolveColor(tbl.bg_color, th, "table.bg_color") ?? null) : undefined,
-    pattern: tbl.pattern,
+    bg_color: tbl.bg_color !== undefined ? (resolveColor(tbl.bg_color, th, "table.bg_color") ?? null) : null,
+    pattern: tbl.pattern ?? null,
     spacing_mm: tbl.spacing_mm,
   });
 
