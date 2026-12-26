@@ -69,6 +69,40 @@
   )
 }
 
+// Renders a circular day badge; splits cleanly into 2, 3, or 4 pie slices when calendars overlap.
+#let render-day-circle(day-num, fs, badges) = {
+  let d = fs * 1.75
+  let n = badges.len()
+  let txt-clr = rgb(badges.at(0).text_color)
+
+  box(width: d, height: d, radius: 50%, clip: true, {
+    if n == 1 {
+      place(top + left, rect(width: d, height: d, fill: rgb(badges.at(0).bg_color), stroke: none))
+    } else if n == 2 {
+      place(top + left, rect(width: d / 2, height: d, fill: rgb(badges.at(0).bg_color), stroke: none))
+      place(top + left, dx: d / 2, rect(width: d / 2, height: d, fill: rgb(badges.at(1).bg_color), stroke: none))
+    } else if n == 3 {
+      // 3 equal 120-degree pie slices from center, clipped cleanly by radius: 50%
+      let r = d / 2
+      let far = d * 2
+      for idx in range(0, 3) {
+        let a0 = (-90 + idx * 120) * 1deg
+        let a1 = (-90 + (idx + 1) * 120) * 1deg
+        let p1 = (r + far * calc.cos(a0), r + far * calc.sin(a0))
+        let p2 = (r + far * calc.cos(a1), r + far * calc.sin(a1))
+        place(top + left, polygon(fill: rgb(badges.at(idx).bg_color), stroke: none, (r, r), p1, p2))
+      }
+    } else {
+      // 4 quadrants
+      place(top + left, rect(width: d / 2, height: d / 2, fill: rgb(badges.at(0).bg_color), stroke: none))
+      place(top + left, dx: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(badges.at(1).bg_color), stroke: none))
+      place(top + left, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(badges.at(2).bg_color), stroke: none))
+      place(top + left, dx: d / 2, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(badges.at(3).bg_color), stroke: none))
+    }
+    place(center + horizon, text(size: fs * 0.9, weight: "bold", fill: txt-clr)[#day-num])
+  })
+}
+
 #let render-mini-calendar-inner(cal, th, hyperlinks: true, compact: false) = {
   let fs = if compact { 4.9pt } else { 5.8pt }
   let title-fs = if compact { 5.8pt } else { 7.0pt }
@@ -92,20 +126,22 @@
         if cell.day == none {
           []
         } else {
-          let is-hol = cell.at("is_holiday", default: false)
-          let clr = if is-hol {
-            if cell.at("event_color", default: none) != none { rgb(cell.event_color) } else { th.accent }
-          } else if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
+          let badges = cell.at("badges", default: ())
           let hl = cell.at("in_current_week", default: false)
-          if hl or is-hol {
-            box(
-              fill: if hl { th.weekend } else { none },
-              radius: 1.2pt,
-              inset: (x: 1pt, y: 0.6pt),
-              text(size: fs, weight: "bold", fill: clr)[#cell.day],
-            )
+          if badges.len() > 0 {
+            render-day-circle(cell.day, fs, badges)
           } else {
-            text(size: fs, fill: clr)[#cell.day]
+            let clr = if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
+            if hl {
+              box(
+                fill: th.weekend,
+                radius: 1.2pt,
+                inset: (x: 1pt, y: 0.6pt),
+                text(size: fs, weight: "bold", fill: clr)[#cell.day],
+              )
+            } else {
+              text(size: fs, fill: clr)[#cell.day]
+            }
           }
         }
       }),
@@ -192,15 +228,37 @@
     let cols = calc.max(1, node.columns)
     let row-count = calc.max(1, calc.ceil(node.months.len() / cols))
     let compact = cols >= 3
+    let legend = node.at("legend", default: ())
     box(width: 100%, height: 100%, clip: true, {
       grid(
-        columns: (1fr,) * cols,
-        rows: (1fr,) * row-count,
-        column-gutter: if compact { 5pt } else { 8pt },
-        row-gutter: if compact { 4pt } else { 6pt },
-        ..node.months.map(m =>
-          render-mini-calendar-inner(m, th, hyperlinks: links, compact: compact)
+        columns: (1fr,),
+        rows: if legend.len() > 0 { (1fr, auto) } else { (1fr,) },
+        row-gutter: 4pt,
+        grid(
+          columns: (1fr,) * cols,
+          rows: (1fr,) * row-count,
+          column-gutter: if compact { 5pt } else { 8pt },
+          row-gutter: if compact { 4pt } else { 6pt },
+          ..node.months.map(m =>
+            render-mini-calendar-inner(m, th, hyperlinks: links, compact: compact)
+          ),
         ),
+        ..if legend.len() > 0 {
+          (
+            box(
+              width: 100%,
+              stroke: (top: 0.4pt + th.grid),
+              inset: (top: 3pt),
+              {
+                legend.map(item => box(inset: (right: 7pt), {
+                  box(baseline: 15%, circle(radius: 2.2pt, fill: rgb(item.bg_color)))
+                  h(2.5pt)
+                  text(size: 5.5pt, fill: th.muted)[#item.name]
+                })).join([])
+              },
+            ),
+          )
+        } else { () },
       )
     })
   } else if node.kind == "month_grid" {

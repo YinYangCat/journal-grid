@@ -21,6 +21,13 @@ import {
 export interface PlannedEvent {
   label: string;
   color: string | null;
+  bg_color: string | null;
+  text_color: string | null;
+}
+
+export interface DayBadge {
+  bg_color: string;
+  text_color: string;
 }
 
 export interface PlannedDay {
@@ -36,6 +43,7 @@ export interface PlannedDay {
   is_sunday: boolean;
   is_holiday: boolean;
   event_color: string | null;
+  badges: DayBadge[];
   events: PlannedEvent[];
   in_range: boolean;
 }
@@ -48,6 +56,7 @@ export interface MiniCalendarCell {
   is_sunday: boolean;
   is_holiday: boolean;
   event_color: string | null;
+  badges: DayBadge[];
   events: PlannedEvent[];
   in_current_week?: boolean;
 }
@@ -135,6 +144,7 @@ export type ResolvedNode =
       size: ParsedSize;
       columns: number;
       months: MiniCalendarMonth[];
+      legend: Array<{ name: string; bg_color: string; text_color: string }>;
     }
   | {
       kind: "month_grid";
@@ -253,10 +263,29 @@ function buildEventMap(config: JournalConfig): Map<string, PlannedEvent[]> {
   const map = new Map<string, PlannedEvent[]>();
   for (const ev of config.calendar.events) {
     const list = map.get(ev.date) ?? [];
-    list.push({ label: ev.label, color: ev.color ?? null });
+    const bg = ev.bg_color ?? ev.color ?? null;
+    list.push({
+      label: ev.label,
+      color: bg,
+      bg_color: bg,
+      text_color: ev.text_color ?? null,
+    });
     map.set(ev.date, list);
   }
   return map;
+}
+
+function collectBadges(events: PlannedEvent[], defaultBg: string): DayBadge[] {
+  const seen = new Set<string>();
+  const out: DayBadge[] = [];
+  for (const ev of events) {
+    const bg = ev.bg_color ?? defaultBg;
+    if (seen.has(bg)) continue;
+    seen.add(bg);
+    out.push({ bg_color: bg, text_color: ev.text_color ?? "#FFFFFF" });
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 function makePlannedDay(
@@ -272,6 +301,7 @@ function makePlannedDay(
   const day = dt.getUTCDate();
   const weekday = dt.getUTCDay();
   const events = eventMap.get(iso) ?? [];
+  const badges = collectBadges(events, config.theme.accent);
   return {
     iso,
     year,
@@ -284,7 +314,8 @@ function makePlannedDay(
     is_saturday: weekday === 6,
     is_sunday: weekday === 0,
     is_holiday: events.length > 0,
-    event_color: events[0]?.color ?? null,
+    event_color: badges[0]?.bg_color ?? null,
+    badges,
     events,
     in_range: iso >= rangeStartIso && iso <= rangeEndIso,
   };
@@ -313,6 +344,7 @@ export function buildMiniCalendar(
       is_sunday: false,
       is_holiday: false,
       event_color: null,
+      badges: [],
       events: [],
     });
   }
@@ -322,6 +354,7 @@ export function buildMiniCalendar(
     const dow = dt.getUTCDay();
     const iso = formatIsoDate(dt);
     const events = eventMap.get(iso) ?? [];
+    const badges = collectBadges(events, config.theme.accent);
     cells.push({
       day,
       iso,
@@ -329,7 +362,8 @@ export function buildMiniCalendar(
       is_saturday: dow === 6,
       is_sunday: dow === 0,
       is_holiday: events.length > 0,
-      event_color: events[0]?.color ?? null,
+      event_color: badges[0]?.bg_color ?? null,
+      badges,
       events,
       ...(highlightIsos ? { in_current_week: highlightIsos.has(iso) } : {}),
     });
@@ -344,6 +378,7 @@ export function buildMiniCalendar(
       is_sunday: false,
       is_holiday: false,
       event_color: null,
+      badges: [],
       events: [],
     });
   }
@@ -541,6 +576,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         months: ctx.months.map(({ year, month }) =>
           buildMiniCalendar(year, month, ctx.config, undefined, ctx.eventMap),
         ),
+        legend: ctx.config.calendar.calendars,
       };
     }
     case "month_grid": {

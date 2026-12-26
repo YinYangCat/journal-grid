@@ -101,10 +101,19 @@ const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "modu
 let nextReqId = 1;
 let latestPreviewReqId = 0;
 let pendingPdfReqId: number | null = null;
+const DEFAULT_CALENDAR_COLORS = ["#B84A39", "#3B82F6", "#16A34A", "#9333EA", "#D97706"];
+
+interface ImportedCalendar {
+  name: string;
+  bg_color: string;
+  text_color: string;
+  events: CalendarEventConfig[];
+}
+
 let lastFullPlan: JournalPlan | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
-const importedCalendars: Array<{ name: string; events: CalendarEventConfig[] }> = [];
+const importedCalendars: ImportedCalendar[] = [];
 
 function setStatus(text: string, state: "idle" | "ok" | "err" = "idle"): void {
   statusPill.textContent = text;
@@ -181,6 +190,7 @@ function buildSamplePlan(fullCfg: JournalConfig, fullPlan: JournalPlan): Journal
               ...mo,
               target_anchor: null,
             }));
+            n.legend = fullYearlyMonths.legend;
           }
         }
       }
@@ -214,7 +224,23 @@ function parseEditorConfig(source: string): JournalConfig {
   if (importedCalendars.length > 0) {
     cfg.calendar.events = [
       ...cfg.calendar.events,
-      ...importedCalendars.flatMap((c) => c.events),
+      ...importedCalendars.flatMap((c) =>
+        c.events.map((ev) => ({
+          ...ev,
+          bg_color: c.bg_color,
+          color: c.bg_color,
+          text_color: c.text_color,
+          calendar_name: c.name,
+        })),
+      ),
+    ];
+    cfg.calendar.calendars = [
+      ...cfg.calendar.calendars,
+      ...importedCalendars.map((c) => ({
+        name: c.name,
+        bg_color: c.bg_color,
+        text_color: c.text_color,
+      })),
     ];
   }
   return cfg;
@@ -232,10 +258,19 @@ function renderIcsList(): void {
   importedCalendars.forEach((cal, idx) => {
     const pill = document.createElement("div");
     pill.className = "ics-pill";
-    const name = document.createElement("span");
-    name.className = "ics-pill-name";
-    name.textContent = `${cal.name} (${cal.events.length})`;
-    name.title = `${cal.name} — ${cal.events.length} events`;
+
+    const top = document.createElement("div");
+    top.className = "ics-pill-top";
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "ics-name-input";
+    nameInput.value = cal.name;
+    nameInput.title = "Calendar label shown in legend";
+    nameInput.addEventListener("input", () => {
+      cal.name = nameInput.value.trim() || "Calendar";
+      triggerPreview();
+    });
+
     const rm = document.createElement("button");
     rm.className = "ics-pill-remove";
     rm.textContent = "×";
@@ -245,7 +280,45 @@ function renderIcsList(): void {
       renderIcsList();
       triggerPreview();
     });
-    pill.append(name, rm);
+    top.append(nameInput, rm);
+
+    const controls = document.createElement("div");
+    controls.className = "ics-pill-controls";
+
+    const countEl = document.createElement("span");
+    countEl.textContent = `${cal.events.length} events`;
+
+    const colorPair = document.createElement("div");
+    colorPair.className = "ics-color-pair";
+
+    const makeColorPicker = (labelText: string, value: string, onChange: (hex: string) => void) => {
+      const lbl = document.createElement("label");
+      lbl.className = "ics-color-label";
+      const span = document.createElement("span");
+      span.textContent = labelText;
+      const input = document.createElement("input");
+      input.type = "color";
+      input.className = "ics-color-input";
+      input.value = value;
+      input.addEventListener("input", () => {
+        onChange(input.value);
+        triggerPreview();
+      });
+      lbl.append(span, input);
+      return lbl;
+    };
+
+    colorPair.append(
+      makeColorPicker("bg", cal.bg_color, (hex) => {
+        cal.bg_color = hex;
+      }),
+      makeColorPicker("fg", cal.text_color, (hex) => {
+        cal.text_color = hex;
+      }),
+    );
+
+    controls.append(countEl, colorPair);
+    pill.append(top, controls);
     icsList.appendChild(pill);
   });
 }
@@ -522,7 +595,15 @@ icsInput.addEventListener("change", async () => {
   for (const file of files) {
     const text = await file.text();
     const events = parseIcsEvents(text);
-    importedCalendars.push({ name: file.name, events });
+    const color =
+      DEFAULT_CALENDAR_COLORS[importedCalendars.length % DEFAULT_CALENDAR_COLORS.length]!;
+    const cleanName = file.name.replace(/\.ics$/i, "");
+    importedCalendars.push({
+      name: cleanName,
+      bg_color: color,
+      text_color: "#FFFFFF",
+      events,
+    });
   }
   icsInput.value = "";
   renderIcsList();

@@ -55,7 +55,16 @@ export interface GoodNotesConfig {
 export interface CalendarEventConfig {
   date: string; // YYYY-MM-DD
   label: string;
-  color?: string; // optional 6-digit hex override (defaults to theme.accent)
+  color?: string; // alias for bg_color
+  bg_color?: string; // 6-digit hex circle/badge background
+  text_color?: string; // 6-digit hex text color on badge
+  calendar_name?: string; // optional source calendar label
+}
+
+export interface CalendarLegendConfig {
+  name: string;
+  bg_color: string;
+  text_color: string;
 }
 
 export interface CalendarConfig {
@@ -68,6 +77,7 @@ export interface CalendarConfig {
   day_short_names: string[]; // Indexed 0=Sun .. 6=Sat
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
   events: CalendarEventConfig[];
+  calendars: CalendarLegendConfig[];
 }
 
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
@@ -901,9 +911,35 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     if (typeof ev.label !== "string" || ev.label.trim().length === 0) {
       throw new Error(`Invalid config: "${field}.label" must be a non-empty string.`);
     }
-    const color = ev.color !== undefined ? assertHexColor(ev.color, `${field}.color`) : undefined;
-    return { date, label: ev.label.trim(), ...(color ? { color } : {}) };
+    const bgColor =
+      ev.bg_color !== undefined
+        ? assertHexColor(ev.bg_color, `${field}.bg_color`)
+        : ev.color !== undefined
+          ? assertHexColor(ev.color, `${field}.color`)
+          : undefined;
+    const textColor =
+      ev.text_color !== undefined
+        ? assertHexColor(ev.text_color, `${field}.text_color`)
+        : undefined;
+    return {
+      date,
+      label: ev.label.trim(),
+      ...(bgColor ? { bg_color: bgColor, color: bgColor } : {}),
+      ...(textColor ? { text_color: textColor } : {}),
+      ...(typeof ev.calendar_name === "string" && ev.calendar_name.trim()
+        ? { calendar_name: ev.calendar_name.trim() }
+        : {}),
+    };
   });
+
+  const rawCalendars = raw.calendar?.calendars ?? [];
+  const calendars: CalendarLegendConfig[] = Array.isArray(rawCalendars)
+    ? rawCalendars.map((c, i) => ({
+        name: String(c?.name ?? `Calendar ${i + 1}`),
+        bg_color: assertHexColor(c?.bg_color ?? DEFAULT_THEME.accent, `calendar.calendars[${i}].bg_color`),
+        text_color: assertHexColor(c?.text_color ?? "#FFFFFF", `calendar.calendars[${i}].text_color`),
+      }))
+    : [];
 
   const preset = raw.paper?.preset ?? "hobonichi-weeks";
   if (
@@ -1010,6 +1046,7 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       day_short_names: dayShortNames,
       weekend_days: weekendDays,
       events,
+      calendars,
     },
     paper: {
       preset,

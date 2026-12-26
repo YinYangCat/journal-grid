@@ -296,6 +296,49 @@ test("parseIcsEvents parses single-day, multi-day all-day, and folded .ics event
   assert.ok(pages > 0);
 });
 
+test("overlapping calendars produce multi-slice pie badges and legend and compile in Typst", () => {
+  const cfg = resolveConfig({
+    calendar: {
+      year: 2027,
+      start_date: "2027-01-01",
+      end_date: "2027-04-30",
+      calendars: [
+        { name: "Thai Holidays", bg_color: "#B84A39", text_color: "#FFFFFF" },
+        { name: "Birthdays", bg_color: "#3B82F6", text_color: "#FFFFFF" },
+        { name: "University", bg_color: "#16A34A", text_color: "#FFFFFF" },
+      ],
+      events: [
+        { date: "2027-04-13", label: "Songkran", bg_color: "#B84A39", text_color: "#FFFFFF" },
+        { date: "2027-04-13", label: "Mom's Birthday", bg_color: "#3B82F6", text_color: "#FFFFFF" },
+        { date: "2027-04-13", label: "Finals Week", bg_color: "#16A34A", text_color: "#FFFFFF" },
+        { date: "2027-04-14", label: "Songkran", bg_color: "#B84A39", text_color: "#FFFFFF" },
+        { date: "2027-04-14", label: "Exam", bg_color: "#16A34A", text_color: "#FFFFFF" },
+      ],
+    },
+    pages: [
+      {
+        name: "Overview",
+        page: [
+          { block: "header", title: "2027 Overview" },
+          { block: "yearly_grid", columns: 2, size: "1fr" },
+        ],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  const yearly = findNodes(plan.units[0]!.page, "yearly_grid")[0];
+  assert.ok(yearly && yearly.kind === "yearly_grid");
+  assert.equal(yearly.legend.length, 3);
+
+  const apr13 = yearly.months[3]!.weeks.flat().find((c) => c.iso === "2027-04-13");
+  assert.equal(apr13?.badges.length, 3);
+  const apr14 = yearly.months[3]!.weeks.flat().find((c) => c.iso === "2027-04-14");
+  assert.equal(apr14?.badges.length, 2);
+
+  const pages = compilePlanWithTypst("pie-overlap-badges", plan);
+  assert.equal(pages, 1);
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 1))), { week: 53, year: 2026 });
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 4))), { week: 1, year: 2027 });

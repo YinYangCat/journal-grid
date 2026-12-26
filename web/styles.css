@@ -404,19 +404,59 @@ body {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 4px 7px;
+  padding: 5px 6px;
   font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ics-pill-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ics-name-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text);
+  font-size: 11px;
+  padding: 2px 5px;
+}
+
+.ics-pill-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
 }
 
-.ics-pill-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
+.ics-color-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ics-color-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ics-color-input {
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
 }
 
 .ics-pill-remove {
@@ -425,7 +465,7 @@ body {
   color: var(--text-muted);
   cursor: pointer;
   padding: 0 2px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ics-pill-remove:hover {
