@@ -228,13 +228,19 @@
       else if tone == "saturday" { th.sat }
       else { th.ink }
     }
+    let border-stroke(style, default-stroke) = {
+      if style == "thick" { 0.9pt + th.ink }
+      else if style == "thin" { default-stroke }
+      else if style == "none" { none }
+      else { default-stroke }
+    }
 
     box(width: 100%, height: 100%, clip: true, layout(avail => {
       let label-w = node.row_label_width_mm * 1mm
       let total-units = node.columns.fold(0.0, (acc, c) => acc + c.width)
       let unit-w = calc.max(1mm, (avail.width - label-w) / calc.max(0.1, total-units))
 
-      // Precompute x-offset, width, and label orientation for every column
+      // Precompute x-offset, width, label orientation, bg, and explicit borders for every column
       let spans = ()
       let cursor-x = label-w
       let has-vertical = false
@@ -248,7 +254,9 @@
           name: c.name,
           horiz: is-horiz,
           tone: c.tone,
-          thick: c.at("thick_left", default: false),
+          bg: if c.at("bg_color", default: none) != none { rgb(c.bg_color) } else { none },
+          b-left: c.at("border_left", default: "thin"),
+          b-right: c.at("border_right", default: "none"),
         ))
         cursor-x += cw
       }
@@ -264,7 +272,8 @@
         5.5mm
       }
       let body-h = calc.max(8mm, avail.height - groups-total-h - col-hdr-h)
-      let row-h = body-h / calc.max(1, node.rows.len())
+      let total-row-units = node.rows.fold(0.0, (acc, r) => acc + r.at("height", default: 1))
+      let unit-row-h = body-h / calc.max(0.1, total-row-units)
 
       stack(
         dir: ttb,
@@ -278,14 +287,17 @@
               let gw = (last-span.x + last-span.w) - gx
               let stroke-w = if lvl == 0 { 0.7pt } else { 0.45pt }
               let stroke-c = if lvl == 0 { th.ink } else { th.rule }
-              let left-sep = if lvl == 0 and first-span.thick { 0.9pt + th.ink } else { none }
+              let g-bg = if g.at("bg_color", default: none) != none { rgb(g.bg_color) } else { none }
+              let g-left = border-stroke(g.at("border_left", default: none), none)
+              let g-right = border-stroke(g.at("border_right", default: none), none)
               place(
                 top + left,
                 dx: gx,
                 box(
                   width: gw,
                   height: tier-h,
-                  stroke: (bottom: stroke-w + stroke-c, left: left-sep),
+                  fill: g-bg,
+                  stroke: (bottom: stroke-w + stroke-c, left: g-left, right: g-right),
                   align(center + horizon, text(size: 5.3pt, weight: "semibold", fill: if lvl == 0 { th.ink } else { th.muted })[#upper(g.name)]),
                 ),
               )
@@ -297,8 +309,17 @@
             place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
           }
           for sp in spans {
-            let left-stroke = if sp.thick { 0.9pt + th.ink } else { 0.35pt + th.grid }
-            place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: left-stroke))
+            if sp.bg != none {
+              place(top + left, dx: sp.x, rect(width: sp.w, height: col-hdr-h, fill: sp.bg, stroke: none))
+            }
+            let ls = border-stroke(sp.b-left, 0.35pt + th.grid)
+            let rs = border-stroke(sp.b-right, none)
+            if ls != none {
+              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: ls))
+            }
+            if rs != none {
+              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: rs))
+            }
             if sp.name != "" {
               if sp.horiz {
                 place(
@@ -326,14 +347,37 @@
           place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
         }),
         ..node.rows.map(r => {
-          let bg = if r.shaded { th.weekend } else { none }
+          let row-h = r.at("height", default: 1) * unit-row-h
+          let row-bg = if r.at("bg_color", default: none) != none {
+            rgb(r.bg_color)
+          } else if r.shaded {
+            th.weekend
+          } else {
+            none
+          }
           let rc = tone-color(r.tone)
+          let top-stroke = border-stroke(r.at("border_top", default: none), none)
+          let bot-stroke = border-stroke(r.at("border_bottom", default: none), 0.3pt + th.grid)
+
           box(
             width: avail.width,
             height: row-h,
-            fill: bg,
-            stroke: (bottom: 0.3pt + th.grid),
+            fill: row-bg,
+            stroke: (top: top-stroke, bottom: bot-stroke),
             {
+              // Paint column-specific backgrounds where row doesn't have an explicit override
+              for sp in spans {
+                let col-fill = if r.at("bg_color", default: none) != none {
+                  none
+                } else if sp.bg != none and not r.shaded {
+                  sp.bg
+                } else {
+                  none
+                }
+                if col-fill != none {
+                  place(top + left, dx: sp.x, rect(width: sp.w, height: row-h, fill: col-fill, stroke: none))
+                }
+              }
               if label-w > 0mm {
                 place(
                   left + horizon,
@@ -350,8 +394,14 @@
                 )
               }
               for sp in spans {
-                let left-stroke = if sp.thick { 0.9pt + th.ink } else { 0.3pt + th.grid }
-                place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: left-stroke))
+                let ls = border-stroke(sp.b-left, 0.3pt + th.grid)
+                let rs = border-stroke(sp.b-right, none)
+                if ls != none {
+                  place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: ls))
+                }
+                if rs != none {
+                  place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: rs))
+                }
               }
             },
           )

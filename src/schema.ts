@@ -64,12 +64,35 @@ export interface CalendarConfig {
 }
 
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
-export type TableRowsConfig = "days_of_month" | "days_of_week" | string[] | number;
+export type BorderStyle = "none" | "thin" | "thick";
+export type BorderConfig =
+  | BorderStyle
+  | {
+      left?: BorderStyle;
+      right?: BorderStyle;
+      top?: BorderStyle;
+      bottom?: BorderStyle;
+    };
+
+export interface TableRowObjectConfig {
+  name: string;
+  height?: number;
+  border?: BorderConfig;
+  bg_color?: string;
+}
+
+export type TableRowsConfig =
+  | "days_of_month"
+  | "days_of_week"
+  | Array<string | TableRowObjectConfig>
+  | number;
 
 export interface TableColumnObjectConfig {
   name: string;
   width?: number;
   label?: TableLabelOrientation;
+  border?: BorderConfig;
+  bg_color?: string;
   columns?: TableColumnEntryConfig[];
 }
 
@@ -262,6 +285,47 @@ const SIZE_RE = /^(\d+(?:\.\d+)?)(mm|fr)$/;
 const MM_RE = /^(\d+(?:\.\d+)?)mm$/;
 const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
+const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick"]);
+
+export interface NormalizedBorders {
+  left: BorderStyle | null;
+  right: BorderStyle | null;
+  top: BorderStyle | null;
+  bottom: BorderStyle | null;
+}
+
+export function normalizeBorderConfig(raw: unknown, field: string): NormalizedBorders {
+  if (raw === undefined) {
+    return { left: null, right: null, top: null, bottom: null };
+  }
+  if (typeof raw === "string") {
+    if (!VALID_BORDER_STYLES.has(raw as BorderStyle)) {
+      throw new Error(
+        `Invalid config: "${field}" must be "none", "thin", "thick", or { left, right, top, bottom }.`,
+      );
+    }
+    const s = raw as BorderStyle;
+    return { left: s, right: s, top: s, bottom: s };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `Invalid config: "${field}" must be "none", "thin", "thick", or { left, right, top, bottom }.`,
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  const out: NormalizedBorders = { left: null, right: null, top: null, bottom: null };
+  for (const side of ["left", "right", "top", "bottom"] as const) {
+    if (obj[side] !== undefined) {
+      if (typeof obj[side] !== "string" || !VALID_BORDER_STYLES.has(obj[side] as BorderStyle)) {
+        throw new Error(
+          `Invalid config: "${field}.${side}" must be "none", "thin", or "thick".`,
+        );
+      }
+      out[side] = obj[side] as BorderStyle;
+    }
+  }
+  return out;
+}
 
 export interface ParsedSize {
   unit: "mm" | "fr";
@@ -461,8 +525,31 @@ function validateNodeList(
       } else if (typeof r === "number") {
         assertPositiveNumber(r, `${nodeField}.rows`);
       } else if (Array.isArray(r)) {
-        if (r.length === 0 || !r.every((x) => typeof x === "string")) {
-          throw new Error(`Invalid config: "${nodeField}.rows" array must contain non-empty strings.`);
+        if (r.length === 0) {
+          throw new Error(`Invalid config: "${nodeField}.rows" array must not be empty.`);
+        }
+        for (let ri = 0; ri < r.length; ri++) {
+          const rowEntry = r[ri] as Record<string, unknown> | string | null;
+          const rf = `${nodeField}.rows[${ri}]`;
+          if (typeof rowEntry === "string") continue;
+          if (!rowEntry || typeof rowEntry !== "object") {
+            throw new Error(`Invalid config: "${rf}" must be a string or row object.`);
+          }
+          if (typeof rowEntry.name !== "string") {
+            throw new Error(`Invalid config: "${rf}.name" must be a string.`);
+          }
+          if (rowEntry.height !== undefined) {
+            const h = assertPositiveNumber(rowEntry.height, `${rf}.height`);
+            if (h > 6) {
+              throw new Error(`Invalid config: "${rf}.height" must be between 0 and 6.`);
+            }
+          }
+          if (rowEntry.border !== undefined) {
+            normalizeBorderConfig(rowEntry.border, `${rf}.border`);
+          }
+          if (rowEntry.bg_color !== undefined) {
+            assertHexColor(rowEntry.bg_color, `${rf}.bg_color`);
+          }
         }
       } else {
         throw new Error(
@@ -491,6 +578,12 @@ function validateNodeList(
             }
             if (typeof entry.name !== "string") {
               throw new Error(`Invalid config: "${cf}.name" must be a string.`);
+            }
+            if (entry.border !== undefined) {
+              normalizeBorderConfig(entry.border, `${cf}.border`);
+            }
+            if (entry.bg_color !== undefined) {
+              assertHexColor(entry.bg_color, `${cf}.bg_color`);
             }
             if (entry.columns !== undefined) {
               if (!Array.isArray(entry.columns) || entry.columns.length === 0) {
@@ -668,6 +761,7 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
               columns: [
                 {
                   name: "Good Habits",
+                  border: { right: "thick" },
                   columns: [
                     { name: "Sleep", width: 2 },
                     "Exercise",

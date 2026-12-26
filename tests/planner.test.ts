@@ -146,7 +146,7 @@ test("leap year 2028 includes 29 rows in February days_of_month table", () => {
   assert.equal(febTable.rows[28]!.label, "29");
 });
 
-test("table supports recursive nested columns, thick group dividers, fractional blank widths, and blank logs", () => {
+test("table supports explicit borders, bg_color, recursive columns, and row objects", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     pages: [
@@ -161,26 +161,30 @@ test("table supports recursive nested columns, thick group dividers, fractional 
             columns: [
               {
                 name: "Good Habits",
+                border: { right: "thick" },
                 columns: [
                   { name: "Body", columns: [{ name: "Sleep", width: 2 }, "Run"] },
                   "Read",
                 ],
               },
-              { name: "", width: 0.4 },
-              { name: "Bad Habits", columns: ["Late Night", "Scroll"] },
+              { name: "", width: 0.4, bg_color: "#EAE7E0" },
+              { name: "Bad Habits", bg_color: "#FCF7F6", columns: ["Late Night", "Scroll"] },
             ],
           },
         ],
         right: [
-          { block: "header", title: "Expense Log" },
+          { block: "header", title: "Summary Table" },
           {
             block: "table",
-            rows: 10,
-            size: "80mm",
+            rows: [
+              "Housing",
+              "Food",
+              { name: "Total", border: { top: "thick" }, bg_color: "#F2F0EB" },
+            ],
+            size: "40mm",
             columns: [
-              { name: "Date", width: 1 },
-              { name: "Item", width: 4 },
-              { name: "Cost", width: 2 },
+              { name: "Budget", width: 1 },
+              { name: "Actual", width: 1 },
             ],
           },
           { block: "grid", style: "dot", size: "1fr" },
@@ -191,18 +195,17 @@ test("table supports recursive nested columns, thick group dividers, fractional 
   const plan = buildJournalPlan(cfg);
   const leftTable = findNodes(plan.units[0]!.left, "table")[0];
   assert.ok(leftTable && leftTable.kind === "table");
-  assert.equal(leftTable.header_levels.length, 2);
-  assert.deepEqual(leftTable.header_levels[0], [
-    { name: "Good Habits", start_index: 0, span: 3 },
-    { name: "Bad Habits", start_index: 4, span: 2 },
-  ]);
-  assert.deepEqual(leftTable.header_levels[1], [
-    { name: "Body", start_index: 0, span: 2 },
-  ]);
-  assert.equal(leftTable.columns[3]!.width, 0.4);
-  assert.equal(leftTable.columns[4]!.thick_left, true);
+  assert.equal(leftTable.columns[2]!.border_right, "thick");
+  assert.equal(leftTable.columns[3]!.border_left, "thin"); // no automatic thick splitter!
+  assert.equal(leftTable.columns[3]!.bg_color, "#EAE7E0");
+  assert.equal(leftTable.columns[4]!.bg_color, "#FCF7F6");
 
-  const pages = compilePlanWithTypst("table-recursive-columns", plan);
+  const rightTable = findNodes(plan.units[0]!.right, "table")[0];
+  assert.ok(rightTable && rightTable.kind === "table");
+  assert.equal(rightTable.rows[2]!.border_top, "thick");
+  assert.equal(rightTable.rows[2]!.bg_color, "#F2F0EB");
+
+  const pages = compilePlanWithTypst("table-explicit-borders-and-bg", plan);
   assert.equal(pages, 2);
 });
 

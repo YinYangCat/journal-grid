@@ -51,6 +51,7 @@ pages:
             size: 1fr
             columns:
               - name: Good Habits
+                border: { right: thick }
                 columns:
                   - name: Sleep
                     width: 2

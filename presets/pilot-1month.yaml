@@ -54,15 +54,15 @@ pages:
             size: 1fr
             columns:
               - name: Good Habits
+                border: { right: thick }  # explicit thick divider (or use a blank column!)
                 columns:
                   - name: Sleep
                     width: 2    # wide enough -> horizontal label automatically!
                   - Exercise
                   - Deep Work
                   - Read
-              - name: ""
-                width: 0.4      # explicit narrow blank column divider
               - name: Bad Habits
+                bg_color: "#FCF7F6"       # subtle tint on Bad Habits columns
                 columns:
                   - Late Night
                   - Junk Food
