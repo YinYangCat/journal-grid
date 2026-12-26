@@ -50,6 +50,7 @@ export interface ResolvedTextItem {
   rotate: number;
   bg_color: string | null;
   dot_color: string | null;
+  badge_slot: boolean;
   badge_colors: string[];
   link_anchor: string | null;
   opacity: number;
@@ -459,6 +460,7 @@ function makeText(
     rotate: overrides.rotate ?? style.rotate,
     bg_color: overrides.bg_color ?? null,
     dot_color: overrides.dot_color ?? null,
+    badge_slot: overrides.badge_slot ?? false,
     badge_colors: overrides.badge_colors ?? [],
     link_anchor: overrides.link_anchor ?? null,
     opacity: overrides.opacity ?? 1,
@@ -1141,6 +1143,7 @@ function buildTextItems(
       rotate: raw.rotate ?? inherited.rotate,
       bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? ev.bg_color ?? th.weekend_tint,
       dot_color: null,
+      badge_slot: false,
       badge_colors: [],
       link_anchor: resolveLinkTarget(raw.link_to, ctx),
       opacity: raw.opacity ?? 1,
@@ -1182,6 +1185,7 @@ function buildTextItems(
       rotate: raw.rotate ?? inherited.rotate,
       bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? null,
       dot_color: resolveColor(raw.dot_color, th, "text.dot_color") ?? null,
+      badge_slot: Boolean(raw.badge),
       badge_colors: raw.badge && ctx.day ? ctx.day.badge_colors : [],
       link_anchor: resolveLinkTarget(raw.link_to, ctx),
       opacity: autoOpacity,

@@ -58,7 +58,9 @@
   let n = colors.len()
 
   box(width: d, height: d, radius: 50%, clip: true, {
-    if n == 1 {
+    if n == 0 {
+      // Transparent reserved slot so non-circled and circled numbers share the exact same box & baseline!
+    } else if n == 1 {
       place(top + left, rect(width: d, height: d, fill: rgb(colors.at(0)), stroke: none))
     } else if n == 2 {
       place(top + left, rect(width: d / 2, height: d, fill: rgb(colors.at(0)), stroke: none))
@@ -139,7 +141,7 @@
   let clr = if item.opacity < 1 { base-clr.transparentize((1 - item.opacity) * 100%) } else { base-clr }
   let fs = item.font_size * 1pt
 
-  let core = if item.badge_colors.len() > 0 {
+  let core = if item.at("badge_slot", default: false) or item.badge_colors.len() > 0 {
     render-day-circle(item.text, fs, item.badge_colors, clr, max-d: max-badge-d)
   } else {
     let t = text(size: fs, weight: weight, style: style, fill: clr)[#item.text]
