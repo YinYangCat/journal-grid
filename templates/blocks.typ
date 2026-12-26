@@ -13,9 +13,7 @@
 )
 
 #let day-color(day, th) = {
-  if day.at("is_holiday", default: false) {
-    if day.at("event_color", default: none) != none { rgb(day.event_color) } else { th.accent }
-  } else if day.is_sunday { th.accent }
+  if day.is_sunday { th.accent }
   else if day.is_saturday { th.sat }
   else { th.ink }
 }
@@ -274,20 +272,37 @@
         ..cal.weeks.map(week =>
           range(col-start, col-start + col-count).map(c => {
             let cell = week.at(c)
-            let is-hol = cell.at("is_holiday", default: false)
-            let bg = if cell.day != none and (cell.is_weekend or is-hol) { th.weekend } else { none }
+            let bg = if cell.day != none and cell.is_weekend { th.weekend } else { none }
             box(width: 100%, height: 100%, fill: bg, stroke: 0.35pt + th.grid, inset: 2pt, clip: true, {
               if cell.day != none {
-                let clr = if is-hol {
-                  if cell.at("event_color", default: none) != none { rgb(cell.event_color) } else { th.accent }
-                } else if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
-                text(size: 6.5pt, weight: "semibold", fill: clr)[#cell.day]
+                let clr = if cell.is_sunday { th.accent } else if cell.is_saturday { th.sat } else { th.ink }
+                let badges = cell.at("badges", default: ())
+                if badges.len() > 0 {
+                  render-day-circle(cell.day, 6.5pt, badges, clr)
+                } else {
+                  text(size: 6.5pt, weight: "semibold", fill: clr)[#cell.day]
+                }
                 let evs = cell.at("events", default: ())
                 if evs.len() > 0 {
-                  v(1pt)
+                  v(1.5pt)
                   for ev in evs.slice(0, calc.min(2, evs.len())) {
-                    let ec = if ev.color != none { rgb(ev.color) } else { th.accent }
-                    block(above: 0pt, below: 1pt, text(size: 4.5pt, fill: ec)[#ev.label])
+                    let pill-bg = if ev.at("bg_color", default: none) != none {
+                      rgb(ev.bg_color)
+                    } else if ev.color != none {
+                      rgb(ev.color)
+                    } else {
+                      th.weekend
+                    }
+                    block(
+                      above: 0pt,
+                      below: 1pt,
+                      box(
+                        fill: pill-bg,
+                        radius: 1.5pt,
+                        inset: (x: 2pt, y: 0.7pt),
+                        text(size: 4.5pt, weight: "medium", fill: th.ink)[#ev.label],
+                      ),
+                    )
                   }
                 }
               }
@@ -579,10 +594,10 @@
         dir: ttb,
         spacing: 0pt,
         ..node.days.enumerate().map(((idx, d)) => {
-          let is-hol = d.at("is_holiday", default: false)
-          let bg = if d.is_weekend or is-hol { th.weekend } else { none }
+          let bg = if d.is_weekend { th.weekend } else { none }
           let dc = day-color(d, th)
           let dim = if d.in_range { 100% } else { 45% }
+          let badges = d.at("badges", default: ())
           let evs = d.at("events", default: ())
           box(
             width: avail.width,
@@ -593,21 +608,38 @@
               place(
                 top + left,
                 dx: 1.5pt,
-                dy: 2.5pt,
+                dy: 2pt,
                 stack(
                   dir: ttb,
                   spacing: 1pt,
-                  text(size: 10pt, weight: "bold", fill: dc.transparentize(100% - dim))[#d.day],
-                  text(size: 5.5pt, weight: "medium", fill: if d.is_weekend or is-hol { dc } else { th.muted })[#upper(d.day_short)],
+                  if badges.len() > 0 {
+                    render-day-circle(d.day, 9pt, badges, dc.transparentize(100% - dim))
+                  } else {
+                    text(size: 10pt, weight: "bold", fill: dc.transparentize(100% - dim))[#d.day]
+                  },
+                  text(size: 5.5pt, weight: "medium", fill: if d.is_weekend { dc } else { th.muted })[#upper(d.day_short)],
                 ),
               )
               if evs.len() > 0 {
-                let label-str = evs.map(e => e.label).join(" · ")
                 place(
                   top + right,
                   dx: -1.5pt,
                   dy: 2pt,
-                  text(size: 5.2pt, weight: "medium", fill: dc)[#label-str],
+                  evs.map(e => {
+                    let pill-bg = if e.at("bg_color", default: none) != none {
+                      rgb(e.bg_color)
+                    } else if e.color != none {
+                      rgb(e.color)
+                    } else {
+                      th.weekend
+                    }
+                    box(
+                      fill: pill-bg,
+                      radius: 1.8pt,
+                      inset: (x: 3pt, y: 1pt),
+                      text(size: 5pt, weight: "medium", fill: th.ink)[#e.label],
+                    )
+                  }).join(h(2pt)),
                 )
               }
               place(
