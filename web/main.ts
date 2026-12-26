@@ -5,8 +5,14 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { parse as parseYaml } from "yaml";
+import { parseIcsEvents } from "../src/ics.js";
 import { buildJournalPlan, daysInMonth, type JournalPlan } from "../src/planner.js";
-import { type DeepPartial, type JournalConfig, resolveConfig } from "../src/schema.js";
+import {
+  type CalendarEventConfig,
+  type DeepPartial,
+  type JournalConfig,
+  resolveConfig,
+} from "../src/schema.js";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
@@ -84,6 +90,8 @@ const errorBar = document.getElementById("error-bar") as HTMLDivElement;
 const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
 const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
+const icsInput = document.getElementById("ics-input") as HTMLInputElement;
+const icsList = document.getElementById("ics-list") as HTMLDivElement;
 const blockPalette = document.getElementById("block-palette") as HTMLDivElement;
 const spreadCount = document.getElementById("spread-count") as HTMLSpanElement;
 const spreadList = document.getElementById("spread-list") as HTMLUListElement;
@@ -96,6 +104,7 @@ let pendingPdfReqId: number | null = null;
 let lastFullPlan: JournalPlan | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
+const importedCalendars: Array<{ name: string; events: CalendarEventConfig[] }> = [];
 
 function setStatus(text: string, state: "idle" | "ok" | "err" = "idle"): void {
   statusPill.textContent = text;
@@ -201,7 +210,44 @@ function renderStructureList(plan: JournalPlan): void {
 
 function parseEditorConfig(source: string): JournalConfig {
   const parsed = parseYaml(source) as DeepPartial<JournalConfig>;
-  return resolveConfig(parsed);
+  const cfg = resolveConfig(parsed);
+  if (importedCalendars.length > 0) {
+    cfg.calendar.events = [
+      ...cfg.calendar.events,
+      ...importedCalendars.flatMap((c) => c.events),
+    ];
+  }
+  return cfg;
+}
+
+function renderIcsList(): void {
+  icsList.innerHTML = "";
+  if (importedCalendars.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "panel-hint";
+    empty.textContent = "No .ics files loaded";
+    icsList.appendChild(empty);
+    return;
+  }
+  importedCalendars.forEach((cal, idx) => {
+    const pill = document.createElement("div");
+    pill.className = "ics-pill";
+    const name = document.createElement("span");
+    name.className = "ics-pill-name";
+    name.textContent = `${cal.name} (${cal.events.length})`;
+    name.title = `${cal.name} — ${cal.events.length} events`;
+    const rm = document.createElement("button");
+    rm.className = "ics-pill-remove";
+    rm.textContent = "×";
+    rm.title = "Remove calendar";
+    rm.addEventListener("click", () => {
+      importedCalendars.splice(idx, 1);
+      renderIcsList();
+      triggerPreview();
+    });
+    pill.append(name, rm);
+    icsList.appendChild(pill);
+  });
 }
 
 function triggerPreview(): void {
@@ -471,5 +517,18 @@ const downloadYaml = () => {
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
 
+icsInput.addEventListener("change", async () => {
+  const files = Array.from(icsInput.files ?? []);
+  for (const file of files) {
+    const text = await file.text();
+    const events = parseIcsEvents(text);
+    importedCalendars.push({ name: file.name, events });
+  }
+  icsInput.value = "";
+  renderIcsList();
+  triggerPreview();
+});
+
+renderIcsList();
 applyZoom();
 triggerPreview();

@@ -52,6 +52,12 @@ export interface GoodNotesConfig {
   bookmarks: boolean;
 }
 
+export interface CalendarEventConfig {
+  date: string; // YYYY-MM-DD
+  label: string;
+  color?: string; // optional 6-digit hex override (defaults to theme.accent)
+}
+
 export interface CalendarConfig {
   year: number;
   start_date?: string; // YYYY-MM-DD
@@ -61,6 +67,7 @@ export interface CalendarConfig {
   month_short_names: string[];
   day_short_names: string[]; // Indexed 0=Sun .. 6=Sat
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
+  events: CalendarEventConfig[];
 }
 
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
@@ -881,6 +888,23 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     }
   }
 
+  const rawEvents = raw.calendar?.events ?? [];
+  if (!Array.isArray(rawEvents)) {
+    throw new Error(`Invalid config: "calendar.events" must be an array of { date, label, color? }.`);
+  }
+  const events: CalendarEventConfig[] = rawEvents.map((ev, i) => {
+    const field = `calendar.events[${i}]`;
+    if (!ev || typeof ev !== "object") {
+      throw new Error(`Invalid config: "${field}" must be an object.`);
+    }
+    const date = assertIsoDate(ev.date, `${field}.date`);
+    if (typeof ev.label !== "string" || ev.label.trim().length === 0) {
+      throw new Error(`Invalid config: "${field}.label" must be a non-empty string.`);
+    }
+    const color = ev.color !== undefined ? assertHexColor(ev.color, `${field}.color`) : undefined;
+    return { date, label: ev.label.trim(), ...(color ? { color } : {}) };
+  });
+
   const preset = raw.paper?.preset ?? "hobonichi-weeks";
   if (
     preset !== "hobonichi-weeks" &&
@@ -985,6 +1009,7 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       month_short_names: monthShortNames,
       day_short_names: dayShortNames,
       weekend_days: weekendDays,
+      events,
     },
     paper: {
       preset,

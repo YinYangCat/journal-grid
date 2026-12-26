@@ -18,6 +18,11 @@ import {
   type WeekStart,
 } from "./schema.js";
 
+export interface PlannedEvent {
+  label: string;
+  color: string | null;
+}
+
 export interface PlannedDay {
   iso: string;
   year: number;
@@ -29,6 +34,9 @@ export interface PlannedDay {
   is_weekend: boolean;
   is_saturday: boolean;
   is_sunday: boolean;
+  is_holiday: boolean;
+  event_color: string | null;
+  events: PlannedEvent[];
   in_range: boolean;
 }
 
@@ -38,6 +46,9 @@ export interface MiniCalendarCell {
   is_weekend: boolean;
   is_saturday: boolean;
   is_sunday: boolean;
+  is_holiday: boolean;
+  event_color: string | null;
+  events: PlannedEvent[];
   in_current_week?: boolean;
 }
 
@@ -238,17 +249,29 @@ function monthAnchor(year: number, month: number): string {
   return `m-${year}-${String(month).padStart(2, "0")}`;
 }
 
+function buildEventMap(config: JournalConfig): Map<string, PlannedEvent[]> {
+  const map = new Map<string, PlannedEvent[]>();
+  for (const ev of config.calendar.events) {
+    const list = map.get(ev.date) ?? [];
+    list.push({ label: ev.label, color: ev.color ?? null });
+    map.set(ev.date, list);
+  }
+  return map;
+}
+
 function makePlannedDay(
   dt: Date,
   config: JournalConfig,
   rangeStartIso: string,
   rangeEndIso: string,
+  eventMap: Map<string, PlannedEvent[]>,
 ): PlannedDay {
   const iso = formatIsoDate(dt);
   const year = dt.getUTCFullYear();
   const month = dt.getUTCMonth() + 1;
   const day = dt.getUTCDate();
   const weekday = dt.getUTCDay();
+  const events = eventMap.get(iso) ?? [];
   return {
     iso,
     year,
@@ -260,6 +283,9 @@ function makePlannedDay(
     is_weekend: config.calendar.weekend_days.includes(weekday),
     is_saturday: weekday === 6,
     is_sunday: weekday === 0,
+    is_holiday: events.length > 0,
+    event_color: events[0]?.color ?? null,
+    events,
     in_range: iso >= rangeStartIso && iso <= rangeEndIso,
   };
 }
@@ -269,6 +295,7 @@ export function buildMiniCalendar(
   month: number,
   config: JournalConfig,
   highlightIsos?: Set<string>,
+  eventMap: Map<string, PlannedEvent[]> = buildEventMap(config),
 ): MiniCalendarMonth {
   const order = weekdayOrder(config.calendar.week_start);
   const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, 2));
@@ -278,25 +305,47 @@ export function buildMiniCalendar(
 
   const cells: MiniCalendarCell[] = [];
   for (let i = 0; i < leadingBlanks; i++) {
-    cells.push({ day: null, iso: null, is_weekend: false, is_saturday: false, is_sunday: false });
+    cells.push({
+      day: null,
+      iso: null,
+      is_weekend: false,
+      is_saturday: false,
+      is_sunday: false,
+      is_holiday: false,
+      event_color: null,
+      events: [],
+    });
   }
 
   for (let day = 1; day <= totalDays; day++) {
     const dt = new Date(Date.UTC(year, month - 1, day));
     const dow = dt.getUTCDay();
     const iso = formatIsoDate(dt);
+    const events = eventMap.get(iso) ?? [];
     cells.push({
       day,
       iso,
       is_weekend: config.calendar.weekend_days.includes(dow),
       is_saturday: dow === 6,
       is_sunday: dow === 0,
+      is_holiday: events.length > 0,
+      event_color: events[0]?.color ?? null,
+      events,
       ...(highlightIsos ? { in_current_week: highlightIsos.has(iso) } : {}),
     });
   }
 
   while (cells.length % 7 !== 0) {
-    cells.push({ day: null, iso: null, is_weekend: false, is_saturday: false, is_sunday: false });
+    cells.push({
+      day: null,
+      iso: null,
+      is_weekend: false,
+      is_saturday: false,
+      is_sunday: false,
+      is_holiday: false,
+      event_color: null,
+      events: [],
+    });
   }
 
   const weeks: MiniCalendarCell[][] = [];
@@ -338,6 +387,7 @@ export function listMonthsInRange(startIso: string, endIso: string): Array<{ yea
 export function buildWeeksForRange(
   config: JournalConfig,
   months: Array<{ year: number; month: number }>,
+  eventMap: Map<string, PlannedEvent[]> = buildEventMap(config),
 ): { byMonth: Map<string, PlannedWeek[]>; allWeeks: PlannedWeek[] } {
   const startIso = config.calendar.start_date!;
   const endIso = config.calendar.end_date!;
@@ -357,7 +407,7 @@ export function buildWeeksForRange(
   for (let cursor = firstWeekStart; cursor <= lastDate; cursor = addDays(cursor, 7)) {
     const days: PlannedDay[] = [];
     for (let i = 0; i < 7; i++) {
-      days.push(makePlannedDay(addDays(cursor, i), config, startIso, endIso));
+      days.push(makePlannedDay(addDays(cursor, i), config, startIso, endIso, eventMap));
     }
 
     const midpoint = days[3]!;
@@ -404,6 +454,7 @@ export function buildWeeksForRange(
 interface ExpandContext {
   config: JournalConfig;
   months: Array<{ year: number; month: number }>;
+  eventMap: Map<string, PlannedEvent[]>;
   overviewAnchor: string;
   month?: { year: number; month: number; firstWeekAnchor: string | null };
   week?: PlannedWeek;
@@ -487,7 +538,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         kind: "yearly_grid",
         size,
         columns: typeof b.columns === "number" ? b.columns : 3,
-        months: ctx.months.map(({ year, month }) => buildMiniCalendar(year, month, ctx.config)),
+        months: ctx.months.map(({ year, month }) =>
+          buildMiniCalendar(year, month, ctx.config, undefined, ctx.eventMap),
+        ),
       };
     }
     case "month_grid": {
@@ -496,7 +549,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       return {
         kind: "month_grid",
         size,
-        calendar: buildMiniCalendar(y, m, ctx.config),
+        calendar: buildMiniCalendar(y, m, ctx.config, undefined, ctx.eventMap),
         half: b.half ?? "full",
       };
     }
@@ -515,13 +568,24 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         defaultRowLabel = "DAY";
         defaultRowLabelWidth = 11;
         for (let d = 1; d <= total; d++) {
-          const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, startIso, endIso);
+          const day = makePlannedDay(
+            new Date(Date.UTC(y, m - 1, d)),
+            ctx.config,
+            startIso,
+            endIso,
+            ctx.eventMap,
+          );
           resolvedRows.push({
             label: String(day.day),
             sublabel: day.day_short.slice(0, 2),
             height: 1,
-            tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
-            shaded: day.is_weekend,
+            tone:
+              day.is_holiday || day.is_sunday
+                ? "sunday"
+                : day.is_saturday
+                  ? "saturday"
+                  : "normal",
+            shaded: day.is_weekend || day.is_holiday,
             bg_color: null,
             border_top: null,
             border_bottom: null,
@@ -535,8 +599,13 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             label: String(day.day),
             sublabel: day.day_short.slice(0, 2),
             height: 1,
-            tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
-            shaded: day.is_weekend,
+            tone:
+              day.is_holiday || day.is_sunday
+                ? "sunday"
+                : day.is_saturday
+                  ? "saturday"
+                  : "normal",
+            shaded: day.is_weekend || day.is_holiday,
             bg_color: null,
             border_top: null,
             border_bottom: null,
@@ -710,7 +779,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       return {
         kind: "mini_calendar",
         size,
-        calendar: buildMiniCalendar(wk.owner_year, wk.owner_month, ctx.config, highlight),
+        calendar: buildMiniCalendar(wk.owner_year, wk.owner_month, ctx.config, highlight, ctx.eventMap),
       };
     }
     case "checklist": {
@@ -765,7 +834,8 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
   const startIso = config.calendar.start_date!;
   const endIso = config.calendar.end_date!;
   const months = listMonthsInRange(startIso, endIso);
-  const { byMonth, allWeeks } = buildWeeksForRange(config, months);
+  const eventMap = buildEventMap(config);
+  const { byMonth, allWeeks } = buildWeeksForRange(config, months, eventMap);
 
   const units: PlannedUnit[] = [];
   const usedAnchors = new Map<string, number>();
@@ -831,7 +901,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     if (repeat === undefined) {
       emitTemplate(
         entry,
-        { config, months, overviewAnchor, pageIndex: 1, pageTotal: 1 },
+        { config, months, eventMap, overviewAnchor, pageIndex: 1, pageTotal: 1 },
         `page-${idx + 1}`,
         1,
       );
@@ -842,6 +912,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
           {
             config,
             months,
+            eventMap,
             overviewAnchor,
             month: { year: week.owner_year, month: week.owner_month, firstWeekAnchor: week.id },
             week,
@@ -872,6 +943,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
                 {
                   config,
                   months,
+                  eventMap,
                   overviewAnchor,
                   month: { year, month, firstWeekAnchor },
                   week,
@@ -891,6 +963,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
               {
                 config,
                 months,
+                eventMap,
                 overviewAnchor,
                 month: { year, month, firstWeekAnchor },
                 pageIndex: 1,

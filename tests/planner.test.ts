@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { parseIcsEvents } from "../src/ics.js";
 import { buildJournalPlan, getIsoWeek, type ResolvedNode } from "../src/planner.js";
 import { resolveConfig } from "../src/schema.js";
 
@@ -237,6 +238,62 @@ test("anchor safety + Typst compilation for standalone pages without monthly loo
 
   const pages = compilePlanWithTypst("block-standalone", plan);
   assert.equal(pages, 4);
+});
+
+test("parseIcsEvents parses single-day, multi-day all-day, and folded .ics events and compiles in Typst", () => {
+  const sampleIcs = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:20270101",
+    "DTEND;VALUE=DATE:20270102",
+    "SUMMARY:New Year's ",
+    " Day",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:20270413",
+    "DTEND;VALUE=DATE:20270416",
+    "SUMMARY:Songkran Festival",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  const events = parseIcsEvents(sampleIcs);
+  assert.equal(events.length, 4);
+  assert.deepEqual(
+    events.map((e) => [e.date, e.label]),
+    [
+      ["2027-01-01", "New Year's Day"],
+      ["2027-04-13", "Songkran Festival"],
+      ["2027-04-14", "Songkran Festival"],
+      ["2027-04-15", "Songkran Festival"],
+    ],
+  );
+
+  const cfg = resolveConfig({
+    calendar: {
+      year: 2027,
+      start_date: "2027-01-01",
+      end_date: "2027-01-31",
+      events,
+    },
+  });
+  const plan = buildJournalPlan(cfg);
+
+  // Verify Jan 1 is flagged as holiday in yearly_grid and week_days
+  const yearly = plan.units.flatMap((u) => findNodes(u.page, "yearly_grid"))[0];
+  assert.ok(yearly && yearly.kind === "yearly_grid");
+  const jan1Cell = yearly.months[0]!.weeks.flat().find((c) => c.iso === "2027-01-01");
+  assert.equal(jan1Cell?.is_holiday, true);
+
+  const weekDays = plan.units.flatMap((u) => findNodes(u.left, "week_days"))[0];
+  assert.ok(weekDays && weekDays.kind === "week_days");
+  const jan1Day = weekDays.days.find((d) => d.iso === "2027-01-01");
+  assert.equal(jan1Day?.is_holiday, true);
+  assert.equal(jan1Day?.events[0]?.label, "New Year's Day");
+
+  const pages = compilePlanWithTypst("ics-holidays", plan);
+  assert.ok(pages > 0);
 });
 
 test("ISO week numbers match standard calendar values", () => {

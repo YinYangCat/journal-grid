@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { parseIcsEvents } from "./ics.js";
 import { buildJournalPlan } from "./planner.js";
 import { type DeepPartial, type JournalConfig, resolveConfig } from "./schema.js";
 
@@ -11,6 +12,7 @@ interface CliArgs {
   outPath: string;
   planOnly: boolean;
   pngDir: string | null;
+  icsPaths: string[];
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -18,6 +20,7 @@ function parseArgs(argv: string[]): CliArgs {
   let outPath = "out/journal.pdf";
   let planOnly = false;
   let pngDir: string | null = null;
+  const icsPaths: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -29,10 +32,14 @@ function parseArgs(argv: string[]): CliArgs {
       planOnly = true;
     } else if (arg === "--png-dir") {
       pngDir = argv[++i] ?? null;
+    } else if (arg === "--ics") {
+      const p = argv[++i];
+      if (p) icsPaths.push(p);
     } else if (arg === "--help" || arg === "-h") {
       console.log(`Usage: journal-cli [options]
   -c, --config <path>   Path to journal YAML or JSON config (default: presets/hobonichi-weeks.yaml)
   -o, --out <path>      Output PDF path (default: out/journal.pdf)
+      --ics <path>      Import holidays/events from a .ics file (repeatable)
       --plan-only       Write resolved plan JSON without compiling PDF
       --png-dir <dir>   Also render PNG previews via pdftoppm into <dir>`);
       process.exit(0);
@@ -41,7 +48,7 @@ function parseArgs(argv: string[]): CliArgs {
     }
   }
 
-  return { configPath, outPath, planOnly, pngDir };
+  return { configPath, outPath, planOnly, pngDir, icsPaths };
 }
 
 function main(): void {
@@ -57,6 +64,10 @@ function main(): void {
     /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText)
   ) as DeepPartial<JournalConfig>;
   const config = resolveConfig(rawParsed);
+  for (const icsPath of args.icsPaths) {
+    const icsText = readFileSync(path.resolve(process.cwd(), icsPath), "utf8");
+    config.calendar.events.push(...parseIcsEvents(icsText));
+  }
   const plan = buildJournalPlan(config);
 
   // Always stage plan.json inside repoRoot/out/.plans so --out outside repoRoot never escapes Typst --root.
