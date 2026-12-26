@@ -50,9 +50,11 @@
   }
 }
 
-// Circular 1..4-slice pie badge for .ics events
-#let render-day-circle(day-text, fs, colors, txt-clr) = {
-  let d = fs * 1.75
+// Circular 1..4-slice pie badge for .ics events — auto-clamped to cell bounds so it never clips.
+#let render-day-circle(day-text, fs, colors, txt-clr, max-d: none) = {
+  let raw-d = fs * 1.75
+  let d = if max-d != none { calc.min(raw-d, max-d) } else { raw-d }
+  let text-fs = calc.min(fs * 0.9, d * 0.62)
   let n = colors.len()
 
   box(width: d, height: d, radius: 50%, clip: true, {
@@ -77,7 +79,7 @@
       place(top + left, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(2)), stroke: none))
       place(top + left, dx: d / 2, dy: d / 2, rect(width: d / 2, height: d / 2, fill: rgb(colors.at(3)), stroke: none))
     }
-    place(center + horizon, text(size: fs * 0.9, weight: "bold", fill: txt-clr)[#day-text])
+    place(center + horizon, text(size: text-fs, weight: "bold", fill: txt-clr)[#day-text])
   })
 }
 
@@ -130,7 +132,7 @@
   }
 }
 
-#let build-text-body(item, links) = {
+#let build-text-body(item, links, max-badge-d: none) = {
   let weight = if item.text_style == "bold" or item.text_style == "bold_italic" { "bold" } else { "regular" }
   let style = if item.text_style == "italic" or item.text_style == "bold_italic" { "italic" } else { "normal" }
   let base-clr = rgb(item.text_color)
@@ -138,7 +140,7 @@
   let fs = item.font_size * 1pt
 
   let core = if item.badge_colors.len() > 0 {
-    render-day-circle(item.text, fs, item.badge_colors, clr)
+    render-day-circle(item.text, fs, item.badge_colors, clr, max-d: max-badge-d)
   } else {
     let t = text(size: fs, weight: weight, style: style, fill: clr)[#item.text]
     let maybe-rot = if item.rotate != 0 {
@@ -189,7 +191,8 @@
           let mb = m.bottom * 1mm
           let iw = calc.max(0pt, w - ml - mr)
           let ih = calc.max(0pt, h - mt - mb)
-          let body = build-text-body(ch, links)
+          let max-badge-d = calc.max(2pt, calc.min(iw, ih) * 0.96)
+          let body = build-text-body(ch, links, max-badge-d: max-badge-d)
           context {
             let sz = measure(body)
             let dx = ml + ch.x_align * (iw - sz.width)

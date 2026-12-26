@@ -78,7 +78,7 @@ pages:
             top: 3mm
           table:
             fill: months
-            columns: 3
+            columns: 2
         - height: 5.5mm
           border:
             top: thin

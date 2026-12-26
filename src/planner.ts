@@ -497,7 +497,7 @@ function buildMiniCalendarTable(
   const rowTracks: TrackSpec[] = [];
 
   // Row 0: Month title (spans all 7 columns)
-  rowTracks.push({ value: opts.compact ? 3.2 : 4.2, unit: "mm" });
+  rowTracks.push({ value: opts.compact ? 3.2 : 3.6, unit: "mm" });
   rows.push([
     emptyCell({
       col_span: 7,
@@ -516,7 +516,7 @@ function buildMiniCalendarTable(
   ]);
 
   // Row 1: Weekday headers
-  rowTracks.push({ value: opts.compact ? 2.6 : 3.2, unit: "mm" });
+  rowTracks.push({ value: opts.compact ? 2.5 : 2.7, unit: "mm" });
   rows.push(
     headers.map((h) =>
       emptyCell({
@@ -581,7 +581,7 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
   const cols = typeof tbl.columns === "number" ? tbl.columns : 3;
   const rowCount = Math.max(1, Math.ceil(ctx.months.length / cols));
   const compact = cols >= 3;
-  const gutterMm = compact ? 1.2 : 1.8;
+  const gutterMm = compact ? 1.0 : 1.2;
 
   const rowTracks: TrackSpec[] = Array.from({ length: rowCount }, () => ({ value: 1, unit: "fr" as const }));
   const cells: ResolvedCell[][] = [];
