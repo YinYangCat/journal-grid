@@ -842,6 +842,79 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
 
 const initialYaml = localStorage.getItem(STORAGE_KEY) ?? fullPresetYaml;
 
+// Resizable left & right panes (persisted in localStorage; middle preview never resizes side panes)
+(() => {
+  const LAYOUT_KEY = "journalgen:layout:v1";
+  const DEFAULT_LEFT = 420;
+  const DEFAULT_RIGHT = 250;
+  const workbench = document.querySelector<HTMLElement>(".workbench");
+  const leftHandle = document.getElementById("resizer-left");
+  const rightHandle = document.getElementById("resizer-right");
+  if (!workbench || !leftHandle || !rightHandle) return;
+
+  let leftW = DEFAULT_LEFT;
+  let rightW = DEFAULT_RIGHT;
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as { left?: number; right?: number } | null;
+    if (saved?.left && Number.isFinite(saved.left)) leftW = saved.left;
+    if (saved?.right && Number.isFinite(saved.right)) rightW = saved.right;
+  } catch {
+    // ignore malformed saved layout
+  }
+
+  const applyWidths = (): void => {
+    const maxSide = Math.max(240, window.innerWidth - 260);
+    leftW = Math.max(220, Math.min(leftW, maxSide - rightW));
+    rightW = Math.max(180, Math.min(rightW, maxSide - leftW));
+    workbench.style.setProperty("--left-w", `${Math.round(leftW)}px`);
+    workbench.style.setProperty("--right-w", `${Math.round(rightW)}px`);
+  };
+
+  const persistWidths = (): void => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ left: Math.round(leftW), right: Math.round(rightW) }));
+  };
+
+  const attachDrag = (handle: HTMLElement, side: "left" | "right"): void => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("dragging");
+      const startX = e.clientX;
+      const startLeft = leftW;
+      const startRight = rightW;
+
+      const onMove = (ev: PointerEvent): void => {
+        const dx = ev.clientX - startX;
+        if (side === "left") leftW = startLeft + dx;
+        else rightW = startRight - dx;
+        applyWidths();
+      };
+      const onUp = (): void => {
+        handle.classList.remove("dragging");
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+        persistWidths();
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+
+    handle.addEventListener("dblclick", () => {
+      if (side === "left") leftW = DEFAULT_LEFT;
+      else rightW = DEFAULT_RIGHT;
+      applyWidths();
+      persistWidths();
+    });
+  };
+
+  applyWidths();
+  attachDrag(leftHandle, "left");
+  attachDrag(rightHandle, "right");
+  window.addEventListener("resize", applyWidths);
+})();
+
 const editor = new EditorView({
   doc: initialYaml,
   parent: document.getElementById("editor-host")!,

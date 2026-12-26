@@ -119,18 +119,42 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 36%) 1fr 240px;
+  grid-template-columns: var(--left-w, 420px) 5px minmax(0, 1fr) 5px var(--right-w, 250px);
+  overflow: hidden;
 }
 
 .pane {
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border);
+  overflow: hidden;
 }
 
-.pane:last-child {
-  border-right: none;
+.pane-editor,
+.pane-outputs {
+  position: relative;
+  z-index: 2;
+}
+
+.pane-preview {
+  position: relative;
+  z-index: 1;
+}
+
+.pane-resizer {
+  position: relative;
+  z-index: 3;
+  cursor: col-resize;
+  background: var(--border);
+  transition: background 0.15s ease;
+  user-select: none;
+  touch-action: none;
+}
+
+.pane-resizer:hover,
+.pane-resizer.dragging {
+  background: var(--green);
 }
 
 .pane-editor {
