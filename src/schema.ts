@@ -6,7 +6,7 @@ export type GridStyle = "square" | "dot" | "lined" | "blank";
 export type PageScope = "any" | "monthly" | "weekly";
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type BorderStyle = "none" | "thin" | "thick" | "dotted";
-export type TableLabelOrientation = "horizontal" | "vertical";
+export type ColumnFill = "day_labels";
 export type TableFill =
   | "months"
   | "calendar_legend"
@@ -167,9 +167,6 @@ export interface CellConfig {
   rows?: TableRowsConfig;
   columns?: TableColumnsConfig;
   half?: "left" | "right" | "full";
-  row_label?: string;
-  row_label_width?: string;
-  header_height?: string;
 }
 
 export interface TableRowObjectConfig extends CellConfig {
@@ -188,7 +185,7 @@ export type TableRowsConfig =
 export interface TableColumnObjectConfig {
   name?: string;
   width?: number | string; // number (fr weight) or "12mm" / "2fr"
-  label?: TableLabelOrientation;
+  fill?: ColumnFill; // e.g. "day_labels" for calendar day rows
   border?: BorderConfig;
   bg_color?: string;
   pattern?: GridStyle;
@@ -239,9 +236,6 @@ export interface TableConfig {
   // Explicit rows & columns
   rows?: TableRowsConfig;
   columns?: TableColumnsConfig;
-  row_label?: string;
-  row_label_width?: string;
-  header_height?: string;
 }
 
 export interface PageTemplateConfig {
@@ -655,8 +649,8 @@ function validateColumns(
   const validateColObj = (c: TableColumnObjectConfig, p: string): void => {
     if (c.name !== undefined) validateTokens(c.name, scope, `${p}.name`);
     if (c.width !== undefined) parseTrack(c.width, `${p}.width`);
-    if (c.label !== undefined && c.label !== "horizontal" && c.label !== "vertical") {
-      throw new Error(`${p}.label ("${String(c.label)}") must be "horizontal" or "vertical".`);
+    if (c.fill !== undefined && c.fill !== "day_labels") {
+      throw new Error(`${p}.fill ("${String(c.fill)}") must be "day_labels".`);
     }
     if (c.border !== undefined) resolveBorderConfig(c.border, `${p}.border`);
     if (c.bg_color !== undefined) resolveColor(c.bg_color, theme, `${p}.bg_color`);
@@ -775,6 +769,12 @@ function validateRows(
     const entries = Object.entries(rows);
     if (entries.length === 0) throw new Error(`${fieldPath} must not be empty.`);
     for (const [key, val] of entries) {
+      if (key === "days_of_month" && scope !== "monthly" && scope !== "weekly") {
+        throw new Error(`${fieldPath}.days_of_month requires monthly or weekly scope.`);
+      }
+      if (key === "days_of_week" && scope !== "weekly") {
+        throw new Error(`${fieldPath}.days_of_week requires weekly scope.`);
+      }
       validateTokens(key, scope, `${fieldPath}["${key}"]`);
       if (val !== null && val !== undefined) {
         validateRowObj(val, `${fieldPath}["${key}"]`);
@@ -832,9 +832,6 @@ function validateTable(
   if (tbl.half !== undefined && tbl.half !== "left" && tbl.half !== "right" && tbl.half !== "full") {
     throw new Error(`${fieldPath}.half must be "left", "right", or "full".`);
   }
-  if (tbl.row_label !== undefined) validateTokens(tbl.row_label, scope, `${fieldPath}.row_label`);
-  if (tbl.row_label_width !== undefined) parseLengthMm(tbl.row_label_width, `${fieldPath}.row_label_width`);
-  if (tbl.header_height !== undefined) parseLengthMm(tbl.header_height, `${fieldPath}.header_height`);
   if (tbl.rows !== undefined) validateRows(tbl.rows, scope, theme, `${fieldPath}.rows`, depth);
   if (tbl.columns !== undefined) validateColumns(tbl.columns, scope, theme, `${fieldPath}.columns`, 1);
 }
@@ -882,9 +879,6 @@ function validateCell(
         rows: cell.rows,
         columns: cell.columns,
         half: cell.half,
-        row_label: cell.row_label,
-        row_label_width: cell.row_label_width,
-        header_height: cell.header_height,
       },
       scope,
       theme,
@@ -1020,20 +1014,49 @@ export function defaultPages(): PageEntryConfig[] {
                 height: "1fr",
                 margin: { top: "3mm" },
                 table: {
-                  rows: "days_of_month",
+                  rows: {
+                    group_header: {
+                      height: "5mm",
+                      x_align: 0.5,
+                      y_align: 0.3,
+                      font_size: 5.5,
+                      text_style: "bold",
+                      border: { bottom: "thick" },
+                    },
+                    col_header: {
+                      height: "17mm",
+                      x_align: 0.5,
+                      y_align: 0.9,
+                      font_size: 5.4,
+                      rotate: -90,
+                      border: { bottom: "thin" },
+                    },
+                    days_of_month: {},
+                  },
                   columns: {
-                    "Good Habits": {
-                      border: { right: "thick" },
-                      columns: {
-                        Sleep: { width: 2, label: "horizontal" },
-                        Exercise: { label: "vertical" },
-                        Read: { label: "vertical" },
+                    day: {
+                      width: "11mm",
+                      fill: "day_labels",
+                      border: { left: "none" },
+                      rows: {
+                        group_header: { border: { bottom: "none" } },
+                        col_header: { text: "DAY", rotate: 0, x_align: 0, text_color: "muted", text_style: "bold" },
                       },
                     },
-                    "Bad Habits": {
+                    good_habits: {
+                      border: { right: "thick" },
+                      rows: { group_header: { text: "GOOD HABITS" } },
                       columns: {
-                        "Late Night": { label: "vertical" },
-                        Scroll: { label: "vertical" },
+                        sleep: { width: 2, rows: { col_header: { text: "Sleep", rotate: 0 } } },
+                        exercise: { rows: { col_header: { text: "Exercise" } } },
+                        read: { rows: { col_header: { text: "Read" } } },
+                      },
+                    },
+                    bad_habits: {
+                      rows: { group_header: { text: "BAD HABITS" } },
+                      columns: {
+                        late_night: { rows: { col_header: { text: "Late Night" } } },
+                        scroll: { rows: { col_header: { text: "Scroll" } } },
                       },
                     },
                   },

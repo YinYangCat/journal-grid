@@ -112,18 +112,45 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
         repeat: "monthly",
         page: {
           table: {
-            rows: "days_of_month",
+            rows: {
+              group_header: {
+                height: "5mm",
+                x_align: 0.5,
+                y_align: 0.2,
+                font_size: 5.5,
+                text_style: "bold",
+                border: { bottom: "thick" },
+              },
+              col_header: {
+                height: "17mm",
+                x_align: 0.5,
+                y_align: 0.9,
+                font_size: 5.4,
+                rotate: -90,
+                border: { bottom: "thin" },
+              },
+              days_of_month: {},
+            },
             text_color: "#222222",
             columns: {
-              "Good Habits": {
+              day: {
+                width: "11mm",
+                fill: "day_labels",
+                border: { left: "none" },
+                rows: {
+                  group_header: { border: { bottom: "none" } },
+                  col_header: { text: "DAY", rotate: 0, x_align: 0, text_color: "muted" },
+                },
+              },
+              good_habits: {
                 border: { right: "thick" },
-                label: "vertical",
+                rows: { group_header: { text: "GOOD HABITS" } },
                 columns: {
-                  Sleep: {
+                  sleep: {
                     width: 2,
-                    label: "horizontal",
                     bg_color: "#FAFAFA",
                     rows: {
+                      col_header: { text: "Sleep", rotate: 0 },
                       "1": {
                         bg_color: "#FDE2D8",
                         text: "8.5",
@@ -134,12 +161,17 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
                       },
                     },
                   },
-                  Ran: {},
+                  ran: {
+                    rows: { col_header: { text: "Ran" } },
+                  },
                 },
               },
-              "Bad Habits": {
+              bad_habits: {
+                rows: { group_header: { text: "BAD HABITS" } },
                 columns: {
-                  Scroll: { label: "vertical" },
+                  scroll: {
+                    rows: { col_header: { text: "Scroll" } },
+                  },
                 },
               },
             },
@@ -154,16 +186,19 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   const rootTbl = findFirstTable(plan.units[0]!.page!)!;
   const trackerTbl = findFirstTable(rootTbl.cells[0]![0]!)!;
 
-  // Row 0: group header tier ("GOOD HABITS" col_span=2, "BAD HABITS" col_span=1)
+  // Row 0: group_header ("GOOD HABITS" auto-spans 2 cols with y_align: 0.2!)
   assert.equal(trackerTbl.cells[0]![1]!.col_span, 2);
-  assert.equal((trackerTbl.cells[0]![1]!.children[0] as ResolvedTextItem).text, "GOOD HABITS");
+  const ghText = trackerTbl.cells[0]![1]!.children[0] as ResolvedTextItem;
+  assert.equal(ghText.text, "GOOD HABITS");
+  assert.equal(ghText.y_align, 0.2);
   assert.equal(trackerTbl.cells[0]![1]!.border.right, "thick");
 
-  // Row 1: leaf column headers (Sleep horizontal, Ran vertical -90deg)
+  // Row 1: col_header (Sleep horizontal rotate=0, Ran inherits rotate=-90 from col_header row)
   assert.equal((trackerTbl.cells[1]![1]!.children[0] as ResolvedTextItem).rotate, 0);
   assert.equal((trackerTbl.cells[1]![2]!.children[0] as ResolvedTextItem).rotate, -90);
 
-  // Row 2: Day 1 — Ergogen override on Sleep row "1"
+  // Row 2: Day 1 — day column auto-filled + Ergogen override on sleep row "1"
+  assert.equal((trackerTbl.cells[2]![0]!.children[0] as ResolvedTextItem).text, "1 Fr");
   const sleepDay1 = trackerTbl.cells[2]![1]!;
   assert.equal(sleepDay1.bg_color, "#FDE2D8");
   const sleepText = sleepDay1.children[0] as ResolvedTextItem;
@@ -172,7 +207,7 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal(sleepText.text_color, "#B84A39");
   assert.equal(sleepText.text_style, "bold");
 
-  // Row 3: Day 2 (Saturday) — Sleep keeps explicit column bg_color "#FAFAFA" over weekend shading
+  // Row 3: Day 2 (Saturday) — sleep keeps explicit column bg_color "#FAFAFA" over weekend shading
   const sleepDay2 = trackerTbl.cells[3]![1]!;
   assert.equal(sleepDay2.bg_color, "#FAFAFA");
 
@@ -245,8 +280,8 @@ test("leap year 2028 includes 29 body rows in February days_of_month table", () 
   const plan = buildJournalPlan(cfg);
   const rootTbl = findFirstTable(plan.units[0]!.page!)!;
   const tbl = findFirstTable(rootTbl.cells[0]![0]!)!;
-  // 1 header row + 29 day rows = 30 rows
-  assert.equal(tbl.cells.length, 30);
+  // Pure rows: days_of_month emits exactly 29 rows in Feb 2028 (zero auto-generated headers!)
+  assert.equal(tbl.cells.length, 29);
 });
 
 test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and compile in Typst", () => {

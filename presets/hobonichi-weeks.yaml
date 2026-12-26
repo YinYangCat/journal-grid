@@ -121,39 +121,104 @@ pages:
               margin:
                 top: 3mm
               table:
-                rows: days_of_month
+                rows:
+                  group_header:
+                    height: 5mm
+                    x_align: 0.5
+                    y_align: 0.25
+                    font_size: 5.4
+                    text_style: bold
+                    border:
+                      bottom: thick
+                  col_header:
+                    height: 17mm
+                    x_align: 0.5
+                    y_align: 0.92
+                    font_size: 5.4
+                    rotate: -90
+                    border:
+                      bottom: thin
+                  days_of_month:
                 columns:
-                  Good Habits:
+                  day:
+                    width: 11mm
+                    fill: day_labels
+                    border:
+                      left: none
+                    rows:
+                      group_header:
+                        border:
+                          bottom: none
+                      col_header:
+                        text: "DAY"
+                        rotate: 0
+                        x_align: 0
+                        text_color: muted
+                        text_style: bold
+                  good_habits:
                     border:
                       right: thick
-                    label: vertical
+                    rows:
+                      group_header:
+                        text: "GOOD HABITS"
                     columns:
-                      Sleep:
+                      sleep:
                         width: 2
-                        label: horizontal
-                        # Ergogen-style single-cell override example:
-                        # rows:
-                        #   "1":
-                        #     bg_color: "#FDE2D8"
-                        #     text: "8.5"
-                        #     text_style: bold
-                      Ran:
-                      Read:
-                      Journal:
-                      Stretch:
-                  Bad Habits:
+                        rows:
+                          col_header:
+                            text: "Sleep"
+                            rotate: 0
+                          # Ergogen-style single-cell override example:
+                          # "1":
+                          #   bg_color: "#FDE2D8"
+                          #   text: "8.5"
+                          #   text_style: bold
+                      ran:
+                        rows:
+                          col_header:
+                            text: "Ran"
+                      read:
+                        rows:
+                          col_header:
+                            text: "Read"
+                      journal:
+                        rows:
+                          col_header:
+                            text: "Journal"
+                      stretch:
+                        rows:
+                          col_header:
+                            text: "Stretch"
+                  bad_habits:
                     border:
                       right: thick
-                    label: vertical
+                    rows:
+                      group_header:
+                        text: "BAD HABITS"
                     columns:
-                      Nicotine:
-                      Alcohol:
-                      Porn:
-                  Money:
+                      nicotine:
+                        rows:
+                          col_header:
+                            text: "Nicotine"
+                      alcohol:
+                        rows:
+                          col_header:
+                            text: "Alcohol"
+                      porn:
+                        rows:
+                          col_header:
+                            text: "Porn"
+                  money:
+                    rows:
+                      group_header:
+                        text: "MONEY"
                     columns:
-                      Spent:
+                      spent:
                         width: 3
-                        label: horizontal
+                        rows:
+                          col_header:
+                            text: "Spent"
+                            rotate: 0
         right:
           rows:
             - height: 9mm

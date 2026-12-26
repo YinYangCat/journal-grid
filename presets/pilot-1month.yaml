@@ -74,17 +74,53 @@ pages:
               margin:
                 top: 3mm
               table:
-                rows: days_of_month
+                rows:
+                  group_header:
+                    height: 5mm
+                    x_align: 0.5
+                    y_align: 0.25
+                    font_size: 5.4
+                    text_style: bold
+                    border:
+                      bottom: thick
+                  col_header:
+                    height: 17mm
+                    x_align: 0.5
+                    y_align: 0.92
+                    font_size: 5.4
+                    rotate: -90
+                    border:
+                      bottom: thin
+                  days_of_month:
                 columns:
-                  Good Habits:
+                  day:
+                    width: 11mm
+                    fill: day_labels
+                    border:
+                      left: none
+                    rows:
+                      group_header:
+                        border:
+                          bottom: none
+                      col_header:
+                        text: "DAY"
+                        rotate: 0
+                        x_align: 0
+                        text_color: muted
+                        text_style: bold
+                  good_habits:
                     border:
                       right: thick
-                    label: vertical
+                    rows:
+                      group_header:
+                        text: "GOOD HABITS"
                     columns:
-                      Sleep:
+                      sleep:
                         width: 2
-                        label: horizontal
                         rows:
+                          col_header:
+                            text: "Sleep"
+                            rotate: 0
                           "1":
                             bg_color: "#FDE2D8"
                             text: "8.5"
@@ -92,13 +128,27 @@ pages:
                             y_align: 0.5
                             font_size: 5.5
                             text_style: bold
-                      Exercise:
-                      Read:
-                  Bad Habits:
-                    label: vertical
+                      exercise:
+                        rows:
+                          col_header:
+                            text: "Exercise"
+                      read:
+                        rows:
+                          col_header:
+                            text: "Read"
+                  bad_habits:
+                    rows:
+                      group_header:
+                        text: "BAD HABITS"
                     columns:
-                      Late Night:
-                      Scroll:
+                      late_night:
+                        rows:
+                          col_header:
+                            text: "Late Night"
+                      scroll:
+                        rows:
+                          col_header:
+                            text: "Scroll"
         right:
           rows:
             - height: 9mm

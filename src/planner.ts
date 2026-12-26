@@ -2,6 +2,7 @@ import {
   type BorderStyle,
   type CellChildConfig,
   type CellConfig,
+  type ColumnFill,
   type GridStyle,
   type JournalConfig,
   type PageEntryConfig,
@@ -19,7 +20,6 @@ import {
   type ThemeConfig,
   type WeekStart,
   parseDim,
-  parseLengthMm,
   parseTrack,
   resolveBorderConfig,
   resolveColor,
@@ -869,26 +869,24 @@ function buildWeekDaysTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable 
 
 interface LeafCol {
   key: string;
-  name: string;
   width: TrackSpec;
-  label: "horizontal" | "vertical";
+  fill: ColumnFill | null;
   border: ResolvedBorder;
   style: StyleCtx;
-  toneColor: string | null;
   rowOverrides: Record<string, CellConfig>;
 }
 
-interface GroupHeaderSpan {
-  name: string;
+interface GroupColSpan {
+  key: string;
   startIndex: number;
   span: number;
   border: ResolvedBorder;
   style: StyleCtx;
+  rowOverrides: Record<string, CellConfig>;
 }
 
 interface NormColNode {
   key: string;
-  name: string;
   cfg: TableColumnObjectConfig;
   children: NormColNode[];
 }
@@ -909,8 +907,7 @@ function normalizeColumnTree(
             : undefined;
       return {
         key: name,
-        name,
-        cfg: { name, text_color: toneColor },
+        cfg: { text_color: toneColor },
         children: [],
       };
     });
@@ -918,7 +915,6 @@ function normalizeColumnTree(
   if (typeof raw === "number") {
     return Array.from({ length: raw }, (_, i) => ({
       key: String(i + 1),
-      name: "",
       cfg: {},
       children: [],
     }));
@@ -926,39 +922,26 @@ function normalizeColumnTree(
   if (Array.isArray(raw)) {
     return raw.map((entry, idx) => {
       if (typeof entry === "string") {
-        const name = expandTokens(entry, ctx);
-        return { key: name || String(idx + 1), name, cfg: { name }, children: [] };
+        const key = expandTokens(entry, ctx) || String(idx + 1);
+        return { key, cfg: {}, children: [] };
       }
-      const name = expandTokens(entry.name ?? "", ctx);
+      const key = expandTokens(entry.name ?? "", ctx) || String(idx + 1);
       return {
-        key: name || String(idx + 1),
-        name,
+        key,
         cfg: entry,
         children: entry.columns ? normalizeColumnTree(entry.columns, ctx) : [],
       };
     });
   }
-  // Ergogen-style map: { Sleep: { width: 2, rows: { ... } }, Ran: {} }
+  // Ergogen-style map: { sleep: { width: 2, rows: { ... } }, ran: {} }
   return Object.entries(raw).map(([key, val]) => {
     const cfg: TableColumnObjectConfig = val ?? {};
-    const name = expandTokens(cfg.name ?? key, ctx);
     return {
       key,
-      name,
       cfg,
       children: cfg.columns ? normalizeColumnTree(cfg.columns, ctx) : [],
     };
   });
-}
-
-function columnTreeDepth(nodes: NormColNode[]): number {
-  let max = 1;
-  for (const n of nodes) {
-    if (n.children.length > 0) {
-      max = Math.max(max, 1 + columnTreeDepth(n.children));
-    }
-  }
-  return max;
 }
 
 function flattenColumns(
@@ -966,10 +949,9 @@ function flattenColumns(
   tableStyle: StyleCtx,
   defaultColBorder: ResolvedBorder,
   ctx: BuildContext,
-): { leaves: LeafCol[]; groupTiers: GroupHeaderSpan[][] } {
+): { leaves: LeafCol[]; groups: GroupColSpan[] } {
   const th = ctx.config.theme;
-  const maxDepth = columnTreeDepth(nodes);
-  const groupTiers: GroupHeaderSpan[][] = Array.from({ length: Math.max(0, maxDepth - 1) }, () => []);
+  const groups: GroupColSpan[] = [];
   const leaves: LeafCol[] = [];
 
   const applyColStyle = (parent: StyleCtx, cfg: TableColumnObjectConfig): StyleCtx =>
@@ -988,14 +970,11 @@ function flattenColumns(
 
   const walk = (
     node: NormColNode,
-    level: number,
     parentStyle: StyleCtx,
-    parentLabel: "horizontal" | "vertical" | undefined,
     inheritLeft: BorderStyle | undefined,
     inheritRight: BorderStyle | undefined,
   ): number => {
     const style = applyColStyle(parentStyle, node.cfg);
-    const label = node.cfg.label ?? parentLabel;
     const ownBorder = node.cfg.border ? resolveBorderConfig(node.cfg.border, "column.border") : undefined;
 
     if (node.children.length === 0) {
@@ -1007,12 +986,10 @@ function flattenColumns(
       };
       leaves.push({
         key: node.key,
-        name: node.name,
         width: parseTrack(node.cfg.width, `column["${node.key}"].width`),
-        label: label ?? "horizontal",
+        fill: node.cfg.fill ?? null,
         border: b,
         style,
-        toneColor: resolveColor(node.cfg.text_color, th, "column.text_color") ?? null,
         rowOverrides: node.cfg.rows ?? {},
       });
       return 1;
@@ -1025,134 +1002,134 @@ function flattenColumns(
       const isLast = i === node.children.length - 1;
       const childLeft = isFirst ? (ownBorder?.left ?? inheritLeft) : undefined;
       const childRight = isLast ? (ownBorder?.right ?? inheritRight) : undefined;
-      span += walk(child, level + 1, style, label, childLeft, childRight);
+      span += walk(child, style, childLeft, childRight);
     });
 
-    if (level < groupTiers.length) {
-      groupTiers[level]!.push({
-        name: node.name,
-        startIndex: startIdx,
-        span,
-        border: {
-          top: ownBorder?.top ?? "none",
-          bottom: level === 0 ? "thick" : "thin",
-          left: ownBorder?.left ?? inheritLeft ?? "none",
-          right: ownBorder?.right ?? inheritRight ?? "none",
-        },
-        style,
-      });
-    }
+    groups.push({
+      key: node.key,
+      startIndex: startIdx,
+      span,
+      border: {
+        top: ownBorder?.top ?? "none",
+        bottom: ownBorder?.bottom ?? "none",
+        left: ownBorder?.left ?? inheritLeft ?? "none",
+        right: ownBorder?.right ?? inheritRight ?? "none",
+      },
+      style,
+      rowOverrides: node.cfg.rows ?? {},
+    });
     return span;
   };
 
   for (const n of nodes) {
-    walk(n, 0, tableStyle, undefined, undefined, undefined);
+    walk(n, tableStyle, undefined, undefined);
   }
-  return { leaves, groupTiers };
+  return { leaves, groups };
 }
 
 interface NormRow {
   key: string;
-  label: string;
-  sublabel: string;
+  dayLabel: string | null;
   height: TrackSpec;
   shaded: boolean;
   toneColor: string | null;
   cfg: TableRowObjectConfig;
 }
 
+function expandDaysOfMonthRows(baseCfg: TableRowObjectConfig, ctx: BuildContext): NormRow[] {
+  const th = ctx.config.theme;
+  const y = ctx.month!.year;
+  const m = ctx.month!.month;
+  const total = daysInMonth(y, m);
+  const h = parseTrack(baseCfg.height, "rows.days_of_month.height");
+  const out: NormRow[] = [];
+  for (let d = 1; d <= total; d++) {
+    const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, ctx.rangeStartIso, ctx.rangeEndIso, ctx.eventMap);
+    out.push({
+      key: String(d),
+      dayLabel: `${day.day} ${day.day_short.slice(0, 2)}`,
+      height: h,
+      shaded: day.is_weekend || day.is_holiday,
+      toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
+      cfg: baseCfg,
+    });
+  }
+  return out;
+}
+
+function expandDaysOfWeekRows(baseCfg: TableRowObjectConfig, ctx: BuildContext): NormRow[] {
+  const th = ctx.config.theme;
+  const h = parseTrack(baseCfg.height, "rows.days_of_week.height");
+  return ctx.week!.days.map((day) => ({
+    key: String(day.day),
+    dayLabel: `${day.day} ${day.day_short.slice(0, 2)}`,
+    height: h,
+    shaded: day.is_weekend || day.is_holiday,
+    toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
+    cfg: baseCfg,
+  }));
+}
+
 function normalizeRows(
   raw: TableRowsConfig | undefined,
   ctx: BuildContext,
-): { rows: NormRow[]; hasRowLabelCol: boolean; defaultRowLabel: string; defaultRowLabelWidthMm: number } {
-  const th = ctx.config.theme;
+): NormRow[] {
   if (raw === undefined) {
-    return { rows: [{ key: "1", label: "", sublabel: "", height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: {} }], hasRowLabelCol: false, defaultRowLabel: "", defaultRowLabelWidthMm: 0 };
+    return [{ key: "1", dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: {} }];
   }
   if (raw === "days_of_month") {
-    const y = ctx.month!.year;
-    const m = ctx.month!.month;
-    const total = daysInMonth(y, m);
-    const out: NormRow[] = [];
-    for (let d = 1; d <= total; d++) {
-      const day = makePlannedDay(new Date(Date.UTC(y, m - 1, d)), ctx.config, ctx.rangeStartIso, ctx.rangeEndIso, ctx.eventMap);
-      out.push({
-        key: String(d),
-        label: String(day.day),
-        sublabel: day.day_short.slice(0, 2),
-        height: { value: 1, unit: "fr" },
-        shaded: day.is_weekend || day.is_holiday,
-        toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
-        cfg: {},
-      });
-    }
-    return { rows: out, hasRowLabelCol: true, defaultRowLabel: "DAY", defaultRowLabelWidthMm: 11 };
+    return expandDaysOfMonthRows({}, ctx);
   }
   if (raw === "days_of_week") {
-    const out: NormRow[] = ctx.week!.days.map((day) => ({
-      key: String(day.day),
-      label: String(day.day),
-      sublabel: day.day_short.slice(0, 2),
-      height: { value: 1, unit: "fr" },
-      shaded: day.is_weekend || day.is_holiday,
-      toneColor: day.is_holiday || day.is_sunday ? th.accent : day.is_saturday ? th.saturday_accent : th.ink,
-      cfg: {},
-    }));
-    return { rows: out, hasRowLabelCol: true, defaultRowLabel: "DAY", defaultRowLabelWidthMm: 11 };
+    return expandDaysOfWeekRows({}, ctx);
   }
   if (typeof raw === "number") {
-    return {
-      rows: Array.from({ length: raw }, (_, i) => ({
-        key: String(i + 1),
-        label: "",
-        sublabel: "",
-        height: { value: 1, unit: "fr" },
-        shaded: false,
-        toneColor: null,
-        cfg: {},
-      })),
-      hasRowLabelCol: false,
-      defaultRowLabel: "",
-      defaultRowLabelWidthMm: 0,
-    };
+    return Array.from({ length: raw }, (_, i) => ({
+      key: String(i + 1),
+      dayLabel: null,
+      height: { value: 1, unit: "fr" },
+      shaded: false,
+      toneColor: null,
+      cfg: {},
+    }));
   }
   if (Array.isArray(raw)) {
-    const hasNamedStrings = raw.some((r) => typeof r === "string" || (typeof r === "object" && r.name));
-    const rows: NormRow[] = raw.map((entry, idx) => {
+    return raw.map((entry, idx) => {
       if (typeof entry === "string") {
-        const lbl = expandTokens(entry, ctx);
-        return { key: lbl || String(idx + 1), label: lbl, sublabel: "", height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: {} };
+        const key = expandTokens(entry, ctx) || String(idx + 1);
+        return { key, dayLabel: null, height: { value: 1, unit: "fr" }, shaded: false, toneColor: null, cfg: { text: key } };
       }
-      const lbl = entry.name ? expandTokens(entry.name, ctx) : "";
+      const key = entry.name ? expandTokens(entry.name, ctx) : String(idx + 1);
       return {
-        key: lbl || String(idx + 1),
-        label: lbl,
-        sublabel: "",
+        key,
+        dayLabel: null,
         height: parseTrack(entry.height, `rows[${idx}].height`),
         shaded: false,
         toneColor: null,
         cfg: entry,
       };
     });
-    return { rows, hasRowLabelCol: hasNamedStrings, defaultRowLabel: "", defaultRowLabelWidthMm: hasNamedStrings ? 18 : 0 };
   }
-  // Map of rows: { header: { height: "9mm", ... }, body: { height: "1fr", ... } }
-  const entries = Object.entries(raw);
-  const rows: NormRow[] = entries.map(([key, val]) => {
+  // Map of rows: { group_header: { height: "5mm", ... }, col_header: { ... }, days_of_month: {} }
+  const out: NormRow[] = [];
+  for (const [key, val] of Object.entries(raw)) {
     const cfg: TableRowObjectConfig = val ?? {};
-    const lbl = cfg.name !== undefined ? expandTokens(cfg.name, ctx) : "";
-    return {
-      key,
-      label: lbl,
-      sublabel: "",
-      height: parseTrack(cfg.height, `rows["${key}"].height`),
-      shaded: false,
-      toneColor: null,
-      cfg,
-    };
-  });
-  const hasNamed = rows.some((r) => r.label !== "");
-  return { rows, hasRowLabelCol: hasNamed, defaultRowLabel: "", defaultRowLabelWidthMm: hasNamed ? 18 : 0 };
+    if (key === "days_of_month") {
+      out.push(...expandDaysOfMonthRows(cfg, ctx));
+    } else if (key === "days_of_week") {
+      out.push(...expandDaysOfWeekRows(cfg, ctx));
+    } else {
+      out.push({
+        key,
+        dayLabel: null,
+        height: parseTrack(cfg.height, `rows["${key}"].height`),
+        shaded: false,
+        toneColor: null,
+        cfg,
+      });
+    }
+  }
+  return out;
 }
 
 function buildTextItem(
@@ -1229,9 +1206,6 @@ function buildCellFromConfig(
           rows: cfg.rows,
           columns: cfg.columns,
           half: cfg.half,
-          row_label: cfg.row_label,
-          row_label_width: cfg.row_label_width,
-          header_height: cfg.header_height,
           margin: cfg.margin,
         },
         style,
@@ -1310,193 +1284,81 @@ function buildTable(
       ? { ...NO_BORDER }
       : { top: "none", right: "none", bottom: "thin", left: "thin" };
 
-  const { leaves, groupTiers } = flattenColumns(colNodes, tableStyle, defaultCellBorder, ctx);
-  const { rows: normRows, hasRowLabelCol, defaultRowLabel, defaultRowLabelWidthMm } = normalizeRows(
-    tbl.rows,
-    ctx,
-  );
+  const { leaves, groups } = flattenColumns(colNodes, tableStyle, defaultCellBorder, ctx);
+  const normRows = normalizeRows(tbl.rows, ctx);
 
-  const labelColWidthMm = tbl.row_label_width
-    ? parseLengthMm(tbl.row_label_width, "table.row_label_width")
-    : hasRowLabelCol
-      ? defaultRowLabelWidthMm
-      : 0;
-  const useLabelCol = labelColWidthMm > 0;
-  const rowLabelTitle = tbl.row_label !== undefined ? expandTokens(tbl.row_label, ctx) : defaultRowLabel;
-
-  const colTracks: TrackSpec[] = [
-    ...(useLabelCol ? [{ value: labelColWidthMm, unit: "mm" as const }] : []),
-    ...leaves.map((l) => l.width),
-  ];
-
+  const colTracks: TrackSpec[] = leaves.map((l) => l.width);
   const rowTracks: TrackSpec[] = [];
   const gridCells: ResolvedCell[][] = [];
 
-  const hasAnyColName = leaves.some((l) => l.name !== "") || (useLabelCol && rowLabelTitle !== "");
-  const hasVerticalCol = leaves.some((l) => l.label === "vertical" && l.name !== "");
-
-  // Emit parent column-group header tiers (using real col_span cells!)
-  for (let lvl = 0; lvl < groupTiers.length; lvl++) {
-    const tier = groupTiers[lvl]!;
-    rowTracks.push({ value: 4.6, unit: "mm" });
-    const row: ResolvedCell[] = [];
-    if (useLabelCol) row.push(emptyCell());
-
-    let cursor = 0;
-    for (const g of tier) {
-      while (cursor < g.startIndex) {
-        row.push(emptyCell());
-        cursor++;
-      }
-      row.push(
-        emptyCell({
-          col_span: g.span,
-          bg_color: g.style.bg_color,
-          border: g.border,
-          children: [
-            makeText(g.name.toUpperCase(), g.style, {
-              x_align: g.style.x_align === 0 ? 0.5 : g.style.x_align,
-              y_align: 0.5,
-              font_size: 5.3,
-              text_style: g.style.text_style === "normal" ? "bold" : g.style.text_style,
-              text_color: lvl === 0 ? g.style.text_color : th.muted,
-            }),
-          ],
-        }),
-      );
-      cursor += g.span;
-    }
-    while (cursor < leaves.length) {
-      row.push(emptyCell());
-      cursor++;
-    }
-    gridCells.push(row);
-  }
-
-  // Emit column header row (when columns have names or row_label is set)
-  if (hasAnyColName || tbl.header_height !== undefined) {
-    const hdrH = tbl.header_height
-      ? parseLengthMm(tbl.header_height, "table.header_height")
-      : hasVerticalCol
-        ? 17
-        : 5.5;
-    rowTracks.push({ value: hdrH, unit: "mm" });
-    const hdrRow: ResolvedCell[] = [];
-    if (useLabelCol) {
-      hdrRow.push(
-        emptyCell({
-          border: { top: "none", right: "none", bottom: "thin", left: "none" },
-          children: rowLabelTitle
-            ? [
-                makeText(rowLabelTitle, tableStyle, {
-                  x_align: 0,
-                  y_align: 1,
-                  margin: { top: 0, right: 0, bottom: 0.5, left: 0 },
-                  font_size: 5.4,
-                  text_style: "bold",
-                  text_color: th.muted,
-                }),
-              ]
-            : [],
-        }),
-      );
-    }
-    for (const leaf of leaves) {
-      const rot = leaf.label === "vertical" ? -90 : leaf.style.rotate;
-      hdrRow.push(
-        emptyCell({
-          bg_color: leaf.style.bg_color,
-          border: {
-            top: "none",
-            bottom: "thin",
-            left: leaf.border.left,
-            right: leaf.border.right,
-          },
-          children: leaf.name
-            ? [
-                makeText(leaf.name, leaf.style, {
-                  x_align: leaf.style.x_align === 0 ? 0.5 : leaf.style.x_align,
-                  y_align: 1,
-                  margin: { top: 0.3, right: 0.3, bottom: 0.6, left: 0.3 },
-                  font_size: leaf.style.font_size === 6 ? 5.4 : leaf.style.font_size,
-                  text_color: leaf.toneColor ?? leaf.style.text_color,
-                  rotate: rot,
-                }),
-              ]
-            : [],
-        }),
-      );
-    }
-    gridCells.push(hdrRow);
-  }
-
-  // Emit body rows (merging Table -> Column -> Row -> Column.rows[rowKey] -> Row.cells[colKey])
+  // Every row in `rows:` renders uniformly — zero auto-generated header rows!
   for (const nr of normRows) {
     rowTracks.push(nr.height);
     const rowCells: ResolvedCell[] = [];
-    const rowBg = nr.cfg.bg_color
-      ? (resolveColor(nr.cfg.bg_color, th, "row.bg_color") ?? null)
-      : nr.shaded
-        ? th.weekend_tint
-        : null;
     const rowBorder = nr.cfg.border
       ? resolveBorderConfig(nr.cfg.border, "row.border", defaultCellBorder)
       : defaultCellBorder;
+    const explicitRowBg = nr.cfg.bg_color ? (resolveColor(nr.cfg.bg_color, th, "row.bg_color") ?? null) : null;
 
-    if (useLabelCol) {
-      const labelColor =
-        resolveColor(nr.cfg.text_color, th, "row.text_color") ?? nr.toneColor ?? tableStyle.text_color;
-      const lblChildren: ResolvedTextItem[] = [];
-      if (nr.label) {
-        lblChildren.push(
-          makeText(nr.sublabel ? `${nr.label} ${nr.sublabel}` : nr.label, tableStyle, {
-            x_align: nr.cfg.x_align ?? 0,
-            y_align: nr.cfg.y_align ?? 0.5,
-            margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : { top: 0, right: 0.4, bottom: 0, left: 0.4 },
-            font_size: nr.cfg.font_size ?? 5.6,
-            text_style: nr.cfg.text_style ?? "bold",
-            text_color: labelColor,
-          }),
-        );
-      }
-      rowCells.push(
-        emptyCell({
-          bg_color: rowBg,
-          border: {
-            top: rowBorder.top,
-            bottom: rowBorder.bottom,
-            left: "none",
-            right: "none",
-          },
-          children: lblChildren,
-        }),
+    let c = 0;
+    while (c < leaves.length) {
+      // Check if an ancestor group column starting at `c` defines an override for this row (e.g. group_header)
+      const matchingGroup = groups.find(
+        (g) => g.startIndex === c && g.rowOverrides[nr.key] !== undefined,
       );
-    }
-
-    for (const leaf of leaves) {
-      // Single-column layout row: render the row's own CellConfig directly!
-      if (isLayoutOnly && leaves.length === 1) {
-        const cell = buildCellFromConfig(nr.cfg, tableStyle, rowBorder, ctx, side);
-        if (cell.bg_color === null && rowBg !== null) cell.bg_color = rowBg;
+      if (matchingGroup) {
+        const gOverride = matchingGroup.rowOverrides[nr.key]!;
+        const mergedBg = explicitRowBg ?? matchingGroup.style.bg_color ?? (nr.shaded ? th.weekend_tint : null);
+        const mergedStyle = mergeStyle(matchingGroup.style, {
+          x_align: nr.cfg.x_align,
+          y_align: nr.cfg.y_align,
+          margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : undefined,
+          text_color: resolveColor(nr.cfg.text_color, th, "row.text_color"),
+          text_style: nr.cfg.text_style,
+          font_size: nr.cfg.font_size,
+          rotate: nr.cfg.rotate,
+          bg_color: mergedBg,
+          pattern: nr.cfg.pattern,
+          spacing_mm: nr.cfg.spacing_mm,
+        });
+        const mergedBorder: ResolvedBorder = {
+          top: nr.cfg.border ? rowBorder.top : matchingGroup.border.top,
+          bottom: nr.cfg.border ? rowBorder.bottom : matchingGroup.border.bottom,
+          left: matchingGroup.border.left,
+          right: matchingGroup.border.right,
+        };
+        const cell = buildCellFromConfig(gOverride, mergedStyle, mergedBorder, ctx, side);
+        cell.col_span = matchingGroup.span;
         rowCells.push(cell);
+        c += matchingGroup.span;
         continue;
       }
 
-      // Multi-column cell: merge Column -> Row -> Ergogen col.rows[rowKey] -> row.cells[colKey]
+      const leaf = leaves[c]!;
+
+      // Single-column layout row: render the row's own CellConfig directly
+      if (isLayoutOnly && leaves.length === 1) {
+        const cell = buildCellFromConfig(nr.cfg, tableStyle, rowBorder, ctx, side);
+        if (cell.bg_color === null && explicitRowBg !== null) cell.bg_color = explicitRowBg;
+        else if (cell.bg_color === null && nr.shaded) cell.bg_color = th.weekend_tint;
+        rowCells.push(cell);
+        c++;
+        continue;
+      }
+
+      // Multi-column cell: Table -> Column -> Row -> Ergogen col.rows[rowKey] -> row.cells[colKey]
       const colOverride = leaf.rowOverrides[nr.key];
       const rowOverride = nr.cfg.cells?.[leaf.key];
-
-      // Explicit column bg_color overrides automatic weekend shading; explicit row bg_color wins over both
-      const explicitRowBg = nr.cfg.bg_color ? (resolveColor(nr.cfg.bg_color, th, "row.bg_color") ?? null) : null;
       const mergedBg = explicitRowBg ?? leaf.style.bg_color ?? (nr.shaded ? th.weekend_tint : null);
 
       const mergedStyle = mergeStyle(leaf.style, {
         x_align: nr.cfg.x_align,
         y_align: nr.cfg.y_align,
         margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : undefined,
-        text_color: resolveColor(nr.cfg.text_color, th, "row.text_color"),
-        text_style: nr.cfg.text_style,
-        font_size: nr.cfg.font_size,
+        text_color: resolveColor(nr.cfg.text_color, th, "row.text_color") ?? (leaf.fill === "day_labels" ? (nr.toneColor ?? undefined) : undefined),
+        text_style: nr.cfg.text_style ?? (leaf.fill === "day_labels" && nr.dayLabel ? "bold" : undefined),
+        font_size: nr.cfg.font_size ?? (leaf.fill === "day_labels" && nr.dayLabel ? 5.6 : undefined),
+        rotate: nr.cfg.rotate,
         bg_color: mergedBg,
         pattern: nr.cfg.pattern,
         spacing_mm: nr.cfg.spacing_mm,
@@ -1509,8 +1371,14 @@ function buildTable(
         right: leaf.border.right,
       };
 
+      const autoDayText =
+        leaf.fill === "day_labels" && nr.dayLabel !== null && colOverride?.text === undefined && colOverride?.texts === undefined
+          ? nr.dayLabel
+          : undefined;
+
       const combinedOverride: CellConfig = {
         ...(tbl.text !== undefined ? { text: tbl.text } : {}),
+        ...(autoDayText !== undefined ? { text: autoDayText } : {}),
         ...(nr.cfg.text !== undefined ? { text: nr.cfg.text } : {}),
         ...(nr.cfg.texts !== undefined ? { texts: nr.cfg.texts } : {}),
         ...(colOverride ?? {}),
@@ -1519,6 +1387,7 @@ function buildTable(
 
       const cell = buildCellFromConfig(combinedOverride, mergedStyle, mergedBorder, ctx, side);
       rowCells.push(cell);
+      c++;
     }
 
     gridCells.push(rowCells);
