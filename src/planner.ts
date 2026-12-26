@@ -26,6 +26,7 @@ import {
   THIN_BORDER_EDGE,
   parseDim,
   parseLengthMm,
+  parseMatrixSlice,
   parseTrack,
   resolveBorderConfig,
   resolveColor,
@@ -530,29 +531,29 @@ function emptyCell(overrides: Partial<ResolvedCell> = {}): ResolvedCell {
   };
 }
 
-// ---- Calendar Data Generators (pure Cell/Table emitters) ----
+// ---- Unified 2D Month Matrix Generator (replaces both mini_calendar & month_calendar) ----
 
-function buildMiniCalendarTable(
+function buildMonthMatrixTable(
   year: number,
   month: number,
+  tbl: TableConfig,
   ctx: BuildContext,
   opts: {
-    compact: boolean;
+    compactDefault?: boolean;
     highlightIsos?: Set<string>;
-    width?: DimSpec;
-    height?: DimSpec;
-    x_align?: number;
-    y_align?: number;
-    margin?: ResolvedMargin;
-    bg_color?: string | null;
-  },
+    overrideMargin?: ResolvedMargin;
+  } = {},
 ): ResolvedTable {
   const { config, eventMap } = ctx;
   const th = config.theme;
-  const fs = opts.compact ? 4.9 : 5.8;
-  const titleFs = opts.compact ? 5.8 : 7.0;
+  const compact = opts.compactDefault ?? false;
+  const { rowStart, rowEnd, colStart, colEnd } = parseMatrixSlice(tbl.slice, "table.slice");
+  const colCount = colEnd - colStart;
+
   const order = weekdayOrder(config.calendar.week_start);
-  const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, 2));
+  const chars = tbl.weekday_header?.chars ?? (compact ? 2 : 3);
+  const headers = order.map((d) => (config.calendar.day_short_names[d] ?? "").slice(0, chars));
+
   const totalDays = daysInMonth(year, month);
   const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const leadingBlanks = order.indexOf(firstDow);
@@ -564,92 +565,164 @@ function buildMiniCalendarTable(
       makePlannedDay(new Date(Date.UTC(year, month - 1, d)), config, ctx.rangeStartIso, ctx.rangeEndIso, eventMap),
     );
   }
-  // Always pad to 6 full weeks (42 cells) so every month has identical row spacing!
   while (dayCells.length < 42) dayCells.push(null);
 
-  const weekCount = 6;
   const base = defaultStyle(config);
-  const titleStr = `${config.calendar.month_short_names[month - 1]} ${year}`;
-
-  const rows: ResolvedCell[][] = [];
   const rowTracks: TrackSpec[] = [];
+  const rows: ResolvedCell[][] = [];
 
-  // Row 0: Month title (spans all 7 columns)
-  rowTracks.push({ value: opts.compact ? 3.2 : 3.6, unit: "mm" });
-  rows.push([
-    emptyCell({
-      col_span: 7,
-      border: { top: { ...NO_BORDER_EDGE }, right: { ...NO_BORDER_EDGE }, bottom: { ...THIN_BORDER_EDGE }, left: { ...NO_BORDER_EDGE } },
-      children: [
-        makeText(titleStr, base, {
-          x_align: 0,
-          y_align: 0.5,
-          font_size: titleFs,
-          font_weight: "bold",
-          text_color: th.ink,
-          link_anchor: monthAnchor(year, month),
-        }),
-      ],
-    }),
-  ]);
+  // Optional title row ("Jan 2027" spanning all sliced columns, linked to month anchor)
+  const titleCfg = tbl.title_row;
+  if (titleCfg || compact) {
+    const titleH = titleCfg?.height ? parseLengthMm(titleCfg.height, "title_row.height") : (compact ? 3.4 : 4.0);
+    const titleFs = titleCfg?.font_size ?? (compact ? 5.8 : 7.0);
+    const titleStr = `${config.calendar.month_short_names[month - 1]} ${year}`;
+    const titleBorder = titleCfg?.border
+      ? resolveBorderConfig(titleCfg.border, "title_row.border", NO_BORDER, th)
+      : { top: { ...NO_BORDER_EDGE }, right: { ...NO_BORDER_EDGE }, bottom: { ...THIN_BORDER_EDGE }, left: { ...NO_BORDER_EDGE } };
+    const tf = expandTextStyle(titleCfg?.text_style, titleCfg?.font_weight, titleCfg?.font_style);
 
-  // Row 1: Weekday headers
-  rowTracks.push({ value: opts.compact ? 2.5 : 2.7, unit: "mm" });
-  rows.push(
-    headers.map((h) =>
+    rowTracks.push({ value: titleH, unit: "mm" });
+    rows.push([
       emptyCell({
+        col_span: colCount,
+        bg_color: resolveColor(titleCfg?.bg_color, th, "title_row.bg_color") ?? null,
+        border: titleBorder,
         children: [
-          makeText(h, base, {
-            x_align: 0.5,
-            y_align: 0.5,
-            font_size: fs * 0.88,
-            text_color: th.muted,
+          makeText(titleStr, base, {
+            x_align: titleCfg?.x_align ?? 0,
+            y_align: titleCfg?.y_align ?? 0.5,
+            font_size: titleFs,
+            font_weight: tf.font_weight ?? "bold",
+            font_style: tf.font_style ?? "normal",
+            text_color: resolveColor(titleCfg?.text_color, th, "title_row.text_color") ?? th.ink,
+            link_anchor: monthAnchor(year, month),
+          }),
+        ],
+      }),
+    ]);
+  }
+
+  // Weekday header row (Mon..Sun or Mo..Su)
+  const whCfg = tbl.weekday_header;
+  const whH = whCfg?.height ? parseLengthMm(whCfg.height, "weekday_header.height") : (compact ? 2.6 : 4.5);
+  const whFs = whCfg?.font_size ?? (compact ? 4.3 : 6.0);
+  const wf = expandTextStyle(whCfg?.text_style, whCfg?.font_weight, whCfg?.font_style);
+  const whColor = resolveColor(whCfg?.text_color, th, "weekday_header.text_color") ?? th.muted;
+  const whBorder = whCfg?.border ? resolveBorderConfig(whCfg.border, "weekday_header.border", NO_BORDER, th) : NO_BORDER;
+
+  rowTracks.push({ value: whH, unit: "mm" });
+  rows.push(
+    Array.from({ length: colCount }, (_, i) =>
+      emptyCell({
+        border: whBorder,
+        children: [
+          makeText(headers[colStart + i] ?? "", base, {
+            x_align: whCfg?.x_align ?? 0.5,
+            y_align: whCfg?.y_align ?? 0.5,
+            font_size: whFs,
+            font_weight: wf.font_weight ?? (compact ? "regular" : "bold"),
+            font_style: wf.font_style ?? "normal",
+            text_color: whColor,
           }),
         ],
       }),
     ),
   );
 
-  // Rows 2..N: Day grid
-  for (let w = 0; w < weekCount; w++) {
-    rowTracks.push({ value: 1, unit: "fr" });
-    const row: ResolvedCell[] = [];
-    for (let c = 0; c < 7; c++) {
-      const d = dayCells[w * 7 + c];
-      if (!d) {
-        row.push(emptyCell());
-        continue;
-      }
-      const clr = reservedDayColor(d, th);
-      const inWeek = opts.highlightIsos?.has(d.iso) ?? false;
-      row.push(
-        emptyCell({
-          bg_color: inWeek && d.badge_colors.length === 0 ? th.weekend_tint : null,
-          children: [
-            makeText(String(d.day), base, {
+  // Day matrix rows (sliced by rowStart..rowEnd × colStart..colEnd)
+  const dc = tbl.day_cell;
+  const defaultDayBorder: ResolvedBorder = dc?.border
+    ? resolveBorderConfig(dc.border, "day_cell.border", NO_BORDER, th)
+    : compact
+      ? NO_BORDER
+      : {
+          top: { ...THIN_BORDER_EDGE },
+          right: { ...THIN_BORDER_EDGE },
+          bottom: { ...THIN_BORDER_EDGE },
+          left: { ...THIN_BORDER_EDGE },
+        };
+  const shadeWeekends = dc?.shade_weekends ?? !compact;
+  const highlightWeek = dc?.highlight_week ?? Boolean(opts.highlightIsos);
+
+  // Default cell template when user didn't pass custom `day_cell.texts` / `text` / `children`
+  const hasCustomDayContent =
+    dc !== undefined &&
+    (dc.text !== undefined || dc.texts !== undefined || dc.children !== undefined || dc.shape !== undefined);
+
+  const defaultDayCfg: CellConfig = hasCustomDayContent
+    ? dc!
+    : compact
+      ? {
+          ...(dc ?? {}),
+          texts: [
+            {
+              text: "{{day}}",
+              badge: true,
               x_align: 0.5,
               y_align: 0.5,
-              font_size: fs,
-              font_weight: d.badge_colors.length > 0 || inWeek ? "bold" : "regular",
-              text_color: clr,
-              badge_colors: d.badge_colors,
-            }),
+              font_size: 4.9,
+            },
           ],
-        }),
-      );
+        }
+      : {
+          ...(dc ?? {}),
+          texts: [
+            {
+              text: "{{day}}",
+              badge: true,
+              x_align: 0,
+              y_align: 0,
+              margin: "0.7mm",
+              font_size: 6.5,
+              text_style: "bold",
+            },
+            {
+              text: "{{events}}",
+              x_align: 0,
+              y_align: 0.45,
+              margin: "0.7mm",
+              font_size: 4.5,
+            },
+          ],
+        };
+
+  for (let w = rowStart; w < rowEnd; w++) {
+    rowTracks.push({ value: 1, unit: "fr" });
+    const row: ResolvedCell[] = [];
+    for (let c = colStart; c < colEnd; c++) {
+      const d = dayCells[w * 7 + c];
+      if (!d) {
+        row.push(emptyCell({ border: defaultDayBorder }));
+        continue;
+      }
+      const inWeek = highlightWeek && (opts.highlightIsos?.has(d.iso) ?? false);
+      const cellBg =
+        inWeek && d.badge_colors.length === 0
+          ? th.weekend_tint
+          : shadeWeekends && d.is_weekend
+            ? th.weekend_tint
+            : null;
+      const cellCtx: BuildContext = { ...ctx, day: d };
+      const cellStyle = mergeStyle(base, {
+        bg_color: cellBg,
+        font_weight: inWeek || d.badge_colors.length > 0 ? "bold" : "regular",
+      });
+      const cell = buildCellFromConfig(defaultDayCfg, cellStyle, defaultDayBorder, cellCtx);
+      row.push(cell);
     }
     rows.push(row);
   }
 
   return {
     kind: "table",
-    width: opts.width ?? { value: 100, unit: "pct" },
-    height: opts.height ?? { value: 100, unit: "pct" },
-    x_align: opts.x_align ?? 0.5,
-    y_align: opts.y_align ?? 0.5,
-    margin: opts.margin ?? { ...ZERO_MARGIN },
-    bg_color: opts.bg_color ?? null,
-    col_tracks: Array.from({ length: 7 }, () => ({ value: 1, unit: "fr" as const })),
+    width: parseDim(tbl.width, "table.width"),
+    height: parseDim(tbl.height, "table.height"),
+    x_align: tbl.x_align ?? 0.5,
+    y_align: tbl.y_align ?? 0.5,
+    margin: opts.overrideMargin ?? resolveMarginConfig(tbl.margin, "table.margin"),
+    bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
+    col_tracks: Array.from({ length: colCount }, () => ({ value: 1, unit: "fr" as const })),
     row_tracks: rowTracks,
     cells: rows,
   };
@@ -673,15 +746,28 @@ function buildMonthsTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
         row.push(emptyCell());
         continue;
       }
-      const mini = buildMiniCalendarTable(m.year, m.month, ctx, {
-        compact,
-        margin: {
-          top: r === 0 ? 0 : gutterMm,
-          bottom: r === rowCount - 1 ? 0 : gutterMm,
-          left: c === 0 ? 0 : gutterMm,
-          right: c === cols - 1 ? 0 : gutterMm,
+      const mini = buildMonthMatrixTable(
+        m.year,
+        m.month,
+        {
+          slice: tbl.slice,
+          title_row: tbl.title_row ?? { height: compact ? "3.2mm" : "3.6mm", font_size: compact ? 5.8 : 7.0, text_style: "bold" },
+          weekday_header: tbl.weekday_header ?? { height: compact ? "2.5mm" : "2.7mm", font_size: compact ? 4.3 : 5.1, chars: 2 },
+          day_cell: tbl.day_cell ?? {
+            texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: compact ? 4.9 : 5.8 }],
+          },
         },
-      });
+        ctx,
+        {
+          compactDefault: true,
+          overrideMargin: {
+            top: r === 0 ? 0 : gutterMm,
+            bottom: r === rowCount - 1 ? 0 : gutterMm,
+            left: c === 0 ? 0 : gutterMm,
+            right: c === cols - 1 ? 0 : gutterMm,
+          },
+        },
+      );
       row.push(emptyCell({ children: [mini] }));
     }
     cells.push(row);
@@ -734,119 +820,6 @@ function buildCalendarLegendTable(tbl: TableConfig, ctx: BuildContext): Resolved
     col_tracks: Array.from({ length: cols }, () => ({ value: 1, unit: "fr" as const })),
     row_tracks: [{ value: 1, unit: "fr" }],
     cells: [row],
-  };
-}
-
-function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedTable {
-  const { config, eventMap } = ctx;
-  const th = config.theme;
-  const year = ctx.month!.year;
-  const month = ctx.month!.month;
-  const half = tbl.half ?? "full";
-  const colStart = half === "right" ? 4 : 0;
-  const colCount = half === "left" ? 4 : half === "right" ? 3 : 7;
-
-  const order = weekdayOrder(config.calendar.week_start);
-  const headers = order.map((d) => config.calendar.day_short_names[d] ?? "");
-  const totalDays = daysInMonth(year, month);
-  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-  const leadingBlanks = order.indexOf(firstDow);
-
-  const dayCells: Array<PlannedDay | null> = [];
-  for (let i = 0; i < leadingBlanks; i++) dayCells.push(null);
-  for (let d = 1; d <= totalDays; d++) {
-    dayCells.push(
-      makePlannedDay(new Date(Date.UTC(year, month - 1, d)), config, ctx.rangeStartIso, ctx.rangeEndIso, eventMap),
-    );
-  }
-  // Always pad to 6 full weeks (42 cells) so every month has identical row spacing!
-  while (dayCells.length < 42) dayCells.push(null);
-
-  const weekCount = 6;
-  const base = defaultStyle(config);
-  const rowTracks: TrackSpec[] = [
-    { value: 4.5, unit: "mm" },
-    ...Array.from({ length: weekCount }, () => ({ value: 1, unit: "fr" as const })),
-  ];
-  const rows: ResolvedCell[][] = [];
-
-  // Weekday header row
-  rows.push(
-    Array.from({ length: colCount }, (_, i) =>
-      emptyCell({
-        children: [
-          makeText(headers[colStart + i] ?? "", base, {
-            x_align: 0.5,
-            y_align: 0.5,
-            font_size: 6,
-            font_weight: "bold",
-            text_color: th.muted,
-          }),
-        ],
-      }),
-    ),
-  );
-
-  const cellBorder: ResolvedBorder = {
-    top: { ...THIN_BORDER_EDGE },
-    right: { ...THIN_BORDER_EDGE },
-    bottom: { ...THIN_BORDER_EDGE },
-    left: { ...THIN_BORDER_EDGE },
-  };
-  for (let w = 0; w < weekCount; w++) {
-    const row: ResolvedCell[] = [];
-    for (let i = 0; i < colCount; i++) {
-      const d = dayCells[w * 7 + colStart + i];
-      if (!d) {
-        row.push(emptyCell({ border: cellBorder }));
-        continue;
-      }
-      const clr = reservedDayColor(d, th);
-      const children: ResolvedTextItem[] = [
-        makeText(String(d.day), base, {
-          x_align: 0,
-          y_align: 0,
-          margin: { top: 0.7, right: 0.7, bottom: 0.7, left: 0.7 },
-          font_size: 6.5,
-          font_weight: "bold",
-          text_color: clr,
-          badge_colors: d.badge_colors,
-        }),
-      ];
-      d.events.slice(0, 2).forEach((ev, idx) => {
-        children.push(
-          makeText(ev.label, base, {
-            x_align: 0,
-            y_align: idx === 0 ? 0.45 : 0.78,
-            margin: { top: 0.5, right: 0.7, bottom: 0.5, left: 0.7 },
-            font_size: 4.5,
-            text_color: th.ink,
-            bg_color: ev.bg_color ?? th.weekend_tint,
-          }),
-        );
-      });
-      row.push(
-        emptyCell({
-          bg_color: d.is_weekend ? th.weekend_tint : null,
-          border: cellBorder,
-          children,
-        }),
-      );
-    }
-    rows.push(row);
-  }
-
-  return {
-    kind: "table",
-    width: parseDim(tbl.width, "table.width"),
-    height: parseDim(tbl.height, "table.height"),
-    x_align: tbl.x_align ?? 0.5,
-    y_align: tbl.y_align ?? 0.5,
-    margin: resolveMarginConfig(tbl.margin, "table.margin"),
-    bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
-    col_tracks: Array.from({ length: colCount }, () => ({ value: 1, unit: "fr" as const })),
-    row_tracks: rowTracks,
-    cells: rows,
   };
 }
 
@@ -1315,7 +1288,10 @@ function buildCellFromConfig(
           fill: cfg.fill,
           rows: cfg.rows,
           columns: cfg.columns,
-          half: cfg.half,
+          slice: cfg.slice,
+          title_row: cfg.title_row,
+          weekday_header: cfg.weekday_header,
+          day_cell: cfg.day_cell,
           margin: cfg.margin,
         },
         style,
@@ -1357,21 +1333,15 @@ function buildTable(
 
   if (tbl.fill === "months") return buildMonthsTable(tbl, ctx);
   if (tbl.fill === "calendar_legend") return buildCalendarLegendTable(tbl, ctx);
-  if (tbl.fill === "month_calendar") return buildMonthCalendarTable(tbl, ctx);
-  if (tbl.fill === "mini_calendar") {
-    const wk = ctx.week!;
-    const mid = wk.days[3]!;
-    const m = ctx.month ?? { year: mid.year, month: mid.month };
-    const hl = new Set(wk.days.map((d) => d.iso));
-    return buildMiniCalendarTable(m.year, m.month, ctx, {
-      compact: true,
+  if (tbl.fill === "month_matrix") {
+    const wk = ctx.week;
+    const mid = wk?.days[3];
+    const m = ctx.month ?? (mid ? { year: mid.year, month: mid.month } : { year: ctx.config.calendar.year, month: 1 });
+    const hl = wk ? new Set(wk.days.map((d) => d.iso)) : undefined;
+    const isMini = tbl.title_row !== undefined || tbl.day_cell?.highlight_week === true;
+    return buildMonthMatrixTable(m.year, m.month, tbl, ctx, {
+      compactDefault: isMini,
       highlightIsos: hl,
-      width: parseDim(tbl.width, "table.width"),
-      height: parseDim(tbl.height, "table.height"),
-      x_align: tbl.x_align ?? 0.5,
-      y_align: tbl.y_align ?? 0.5,
-      margin: resolveMarginConfig(tbl.margin, "table.margin", side),
-      bg_color: resolveColor(tbl.bg_color, th, "table.bg_color") ?? null,
     });
   }
 

@@ -30,6 +30,55 @@ goodnotes:
   hyperlinks: true
   bookmarks: true
 
+# Reusable building blocks (define once with &name, reuse anywhere with <<: *name):
+components:
+  mini_cal: &mini_cal
+    fill: month_matrix
+    title_row:
+      height: 3.2mm
+      font_size: 5.8
+      text_style: bold
+      border:
+        bottom: thin
+    weekday_header:
+      height: 2.5mm
+      font_size: 4.3
+      text_color: muted
+      chars: 2
+    day_cell:
+      highlight_week: true
+      texts:
+        - text: "{{day}}"
+          badge: true
+          x_align: 0.5
+          y_align: 0.5
+          font_size: 4.9
+
+  month_cal: &month_cal
+    fill: month_matrix
+    weekday_header:
+      height: 4.5mm
+      font_size: 6
+      text_style: bold
+      text_color: muted
+      chars: 3
+    day_cell:
+      border: thin
+      shade_weekends: true
+      texts:
+        - text: "{{day}}"
+          badge: true
+          x_align: 0
+          y_align: 0
+          margin: 0.7mm
+          font_size: 6.5
+          text_style: bold
+        - text: "{{events}}"
+          x_align: 0
+          y_align: 0.45
+          margin: 0.7mm
+          font_size: 4.5
+
 pages:
   - name: Cover
     page:
@@ -297,8 +346,8 @@ pages:
               margin:
                 top: 2.5mm
               table:
-                fill: month_calendar
-                half: left
+                <<: *month_cal
+                slice: ":, 0:4"
             - height: 5mm
               text: "MONTHLY NOTES"
               x_align: 0
@@ -334,8 +383,8 @@ pages:
               margin:
                 top: 2.5mm
               table:
-                fill: month_calendar
-                half: right
+                <<: *month_cal
+                slice: ":, 4:7"
             - height: 5mm
               text: "MONTHLY NOTES"
               x_align: 0
@@ -449,7 +498,7 @@ pages:
               border: thin
               children:
                 - table:
-                    fill: mini_calendar
+                    <<: *mini_cal
                     width: 32mm
                     height: 24mm
                     x_align: 1

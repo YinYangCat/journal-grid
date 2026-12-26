@@ -52,9 +52,24 @@ export type BorderConfig =
     };
 export type TableFill =
   | "months"
-  | "calendar_legend"
-  | "mini_calendar"
-  | "month_calendar";
+  | "month_matrix"
+  | "calendar_legend";
+
+export type MatrixSliceConfig = string | [number, number, number, number];
+
+export interface MatrixTitleRowConfig extends CellConfig {
+  height?: MarginValue;
+}
+
+export interface MatrixWeekdayHeaderConfig extends CellConfig {
+  height?: MarginValue;
+  chars?: number; // e.g. 2 ("Mo") or 3 ("Mon")
+}
+
+export interface MatrixDayCellConfig extends CellConfig {
+  highlight_week?: boolean; // shade days belonging to the current week (when inside repeat: weekly)
+  shade_weekends?: boolean; // shade weekend days with theme.weekend_tint
+}
 
 export interface MarginsMm {
   top: number;
@@ -216,7 +231,10 @@ export interface CellConfig {
   fill?: TableFill;
   rows?: TableRowsConfig;
   columns?: TableColumnsConfig;
-  half?: "left" | "right" | "full";
+  slice?: MatrixSliceConfig;
+  title_row?: MatrixTitleRowConfig;
+  weekday_header?: MatrixWeekdayHeaderConfig;
+  day_cell?: MatrixDayCellConfig;
 }
 
 export interface TableRowObjectConfig extends CellConfig {
@@ -290,7 +308,10 @@ export interface TableConfig {
 
   // Optional calendar data filler (populates cells of this table)
   fill?: TableFill;
-  half?: "left" | "right" | "full";
+  slice?: MatrixSliceConfig; // NumPy-style 2D slice: ":, 0:4" or [rowStart, rowEnd, colStart, colEnd]
+  title_row?: MatrixTitleRowConfig;
+  weekday_header?: MatrixWeekdayHeaderConfig;
+  day_cell?: MatrixDayCellConfig;
 
   // Explicit rows & columns
   rows?: TableRowsConfig;
@@ -325,6 +346,7 @@ export interface JournalConfig {
   grid: GridConfig;
   theme: ThemeConfig;
   goodnotes: GoodNotesConfig;
+  components?: Record<string, unknown>; // optional reusable YAML anchor definitions
   pages: PageEntryConfig[];
 }
 
@@ -411,9 +433,8 @@ export const DEFAULT_THEME: ThemeConfig = {
 
 export const FILL_SCOPE: Record<TableFill, PageScope> = {
   months: "any",
+  month_matrix: "monthly",
   calendar_legend: "any",
-  mini_calendar: "weekly",
-  month_calendar: "monthly",
 };
 
 export const ALLOWED_TOKENS: Record<PageScope, Set<string>> = {
@@ -472,9 +493,8 @@ const VALID_FONT_WEIGHT_NAMES = new Set<FontWeightName>([
 ]);
 const VALID_FILLS = new Set<TableFill>([
   "months",
+  "month_matrix",
   "calendar_legend",
-  "mini_calendar",
-  "month_calendar",
 ]);
 const THEME_COLOR_KEYS = new Set<keyof ThemeConfig>([
   "ink",
@@ -486,6 +506,61 @@ const THEME_COLOR_KEYS = new Set<keyof ThemeConfig>([
   "surface",
   "weekend_tint",
 ]);
+
+export function parseMatrixSlice(
+  raw: MatrixSliceConfig | undefined,
+  fieldPath: string,
+): { rowStart: number; rowEnd: number; colStart: number; colEnd: number } {
+  if (raw === undefined) {
+    return { rowStart: 0, rowEnd: 6, colStart: 0, colEnd: 7 };
+  }
+  const parseAxis = (part: string, max: number, label: string): [number, number] => {
+    const clean = part.trim();
+    if (clean === ":" || clean === "") return [0, max];
+    const pieces = clean.split(":");
+    if (pieces.length !== 2) {
+      throw new Error(`${fieldPath} ${label} slice ("${clean}") must be ":" or "start:end".`);
+    }
+    const start = pieces[0]!.trim() === "" ? 0 : Number(pieces[0]!.trim());
+    const end = pieces[1]!.trim() === "" ? max : Number(pieces[1]!.trim());
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > max || start >= end) {
+      throw new Error(`${fieldPath} ${label} slice ("${clean}") out of bounds (0..${max}, start < end).`);
+    }
+    return [start, end];
+  };
+
+  if (typeof raw === "string") {
+    const stripped = raw.trim().replace(/^\[/, "").replace(/\]$/, "");
+    const parts = stripped.split(",");
+    if (parts.length !== 2) {
+      throw new Error(`${fieldPath} ("${raw}") must be a 2D slice like ":, 0:4" or "0:3, :".`);
+    }
+    const [rowStart, rowEnd] = parseAxis(parts[0]!, 6, "row");
+    const [colStart, colEnd] = parseAxis(parts[1]!, 7, "column");
+    return { rowStart, rowEnd, colStart, colEnd };
+  }
+
+  if (Array.isArray(raw) && raw.length === 4) {
+    const [rowStart, rowEnd, colStart, colEnd] = raw;
+    if (
+      !Number.isInteger(rowStart) ||
+      !Number.isInteger(rowEnd) ||
+      !Number.isInteger(colStart) ||
+      !Number.isInteger(colEnd) ||
+      rowStart < 0 ||
+      rowEnd > 6 ||
+      rowStart >= rowEnd ||
+      colStart < 0 ||
+      colEnd > 7 ||
+      colStart >= colEnd
+    ) {
+      throw new Error(`${fieldPath} tuple must be [rowStart, rowEnd (<=6), colStart, colEnd (<=7)].`);
+    }
+    return { rowStart, rowEnd, colStart, colEnd };
+  }
+
+  throw new Error(`${fieldPath} must be a 2D slice string (e.g. ":, 0:4") or [rowStart, rowEnd, colStart, colEnd].`);
+}
 
 export function parseTrack(
   raw: number | string | undefined,
@@ -1050,8 +1125,25 @@ function validateTable(
       throw new Error(`${fieldPath}.fill "${tbl.fill}" can only be used inside repeat: weekly.`);
     }
   }
-  if (tbl.half !== undefined && tbl.half !== "left" && tbl.half !== "right" && tbl.half !== "full") {
-    throw new Error(`${fieldPath}.half must be "left", "right", or "full".`);
+  if (tbl.slice !== undefined) {
+    parseMatrixSlice(tbl.slice, `${fieldPath}.slice`);
+  }
+  if (tbl.title_row !== undefined) {
+    if (tbl.title_row.height !== undefined) parseLengthMm(tbl.title_row.height, `${fieldPath}.title_row.height`);
+    validateCell(tbl.title_row, scope, theme, `${fieldPath}.title_row`, depth + 1);
+  }
+  if (tbl.weekday_header !== undefined) {
+    if (tbl.weekday_header.height !== undefined) parseLengthMm(tbl.weekday_header.height, `${fieldPath}.weekday_header.height`);
+    if (
+      tbl.weekday_header.chars !== undefined &&
+      (!Number.isInteger(tbl.weekday_header.chars) || tbl.weekday_header.chars < 1 || tbl.weekday_header.chars > 3)
+    ) {
+      throw new Error(`${fieldPath}.weekday_header.chars must be 1, 2, or 3.`);
+    }
+    validateCell(tbl.weekday_header, scope, theme, `${fieldPath}.weekday_header`, depth + 1);
+  }
+  if (tbl.day_cell !== undefined) {
+    validateCell(tbl.day_cell, scope, theme, `${fieldPath}.day_cell`, depth + 1);
   }
   if (tbl.rows !== undefined) validateRows(tbl.rows, scope, theme, `${fieldPath}.rows`, depth);
   if (tbl.columns !== undefined) validateColumns(tbl.columns, scope, theme, `${fieldPath}.columns`, 1);
@@ -1106,7 +1198,10 @@ function validateCell(
         fill: cell.fill,
         rows: cell.rows,
         columns: cell.columns,
-        half: cell.half,
+        slice: cell.slice,
+        title_row: cell.title_row,
+        weekday_header: cell.weekday_header,
+        day_cell: cell.day_cell,
       },
       scope,
       theme,
@@ -1433,13 +1528,19 @@ export function defaultPages(): PageEntryConfig[] {
                 children: [
                   {
                     table: {
-                      fill: "mini_calendar",
+                      fill: "month_matrix",
                       width: "32mm",
                       height: "24mm",
                       x_align: 1,
                       y_align: 0,
                       margin: "2mm",
                       bg_color: "#FFFFFF",
+                      title_row: { height: "3.2mm", font_size: 5.8, text_style: "bold", border: { bottom: "thin" } },
+                      weekday_header: { height: "2.5mm", font_size: 4.3, text_color: "muted", chars: 2 },
+                      day_cell: {
+                        highlight_week: true,
+                        texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 4.9 }],
+                      },
                     },
                   },
                 ],

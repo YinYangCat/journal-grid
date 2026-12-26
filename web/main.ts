@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v23";
+const STORAGE_KEY = "journalgen:yaml:v24";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
@@ -209,17 +209,33 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
     ].join("\n"),
   },
   {
-    label: "mini_calendar",
-    title: "Floating mini-calendar nested table (inside weekly repeat)",
+    label: "month_matrix",
+    title: "Unified 2D month matrix (use slice: ':, 0:4' for Mon-Thu or full mini-calendar)",
     snippet: [
       "- table:",
-      "    fill: mini_calendar",
+      "    fill: month_matrix",
+      '    slice: ":, :"',
       "    width: 32mm",
       "    height: 24mm",
       "    x_align: 1",
       "    y_align: 0",
-      "    margin: 2mm",
       '    bg_color: "#FFFFFF"',
+      "    title_row:",
+      "      height: 3.2mm",
+      "      font_size: 5.8",
+      "      text_style: bold",
+      "    weekday_header:",
+      "      height: 2.5mm",
+      "      font_size: 4.3",
+      "      chars: 2",
+      "    day_cell:",
+      "      highlight_week: true",
+      "      texts:",
+      '        - text: "{{day}}"',
+      "          badge: true",
+      "          x_align: 0.5",
+      "          y_align: 0.5",
+      "          font_size: 4.9",
       "",
     ].join("\n"),
   },
@@ -428,7 +444,7 @@ async function fetchIcsUrl(url: string): Promise<void> {
 }
 
 function parseEditorConfig(source: string): JournalConfig {
-  const parsed = parseYaml(source) as DeepPartial<JournalConfig>;
+  const parsed = parseYaml(source, { merge: true }) as DeepPartial<JournalConfig>;
   const cfg = resolveConfig(parsed);
 
   // Merge portable YAML `calendar.ics` URLs (triggering async fetch for any uncached URLs)

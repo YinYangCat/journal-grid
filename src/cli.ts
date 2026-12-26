@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
   const rawText = readFileSync(absConfig, "utf8");
   const rawParsed = (
-    /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText)
+    /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText, { merge: true })
   ) as DeepPartial<JournalConfig>;
   const config = resolveConfig(rawParsed);
 

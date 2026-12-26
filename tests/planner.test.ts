@@ -271,13 +271,19 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
           children: [
             {
               table: {
-                fill: "mini_calendar",
+                fill: "month_matrix",
                 width: "32mm",
                 height: "24mm",
                 x_align: 1,
                 y_align: 0,
                 margin: "2mm",
                 bg_color: "#FFFFFF",
+                title_row: { height: "3.2mm", font_size: 5.8, text_style: "bold" },
+                weekday_header: { height: "2.5mm", font_size: 4.3, chars: 2 },
+                day_cell: {
+                  highlight_week: true,
+                  texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 4.9 }],
+                },
               },
             },
           ],
@@ -359,7 +365,7 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
       {
         repeat: "monthly",
         items: [
-          { page: { table: { fill: "month_calendar", half: "full" } } },
+          { page: { table: { fill: "month_matrix", slice: ":, :" } } },
           {
             repeat: "weekly",
             page: {
@@ -394,6 +400,7 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
 test("pilot-1month.yaml and hobonichi-weeks.yaml presets parse and compile in Typst (single & spread)", () => {
   const pilotRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/pilot-1month.yaml"), "utf8"),
+    { merge: true },
   ) as DeepPartial<JournalConfig>;
   const pilotPlan = buildJournalPlan(resolveConfig(pilotRaw));
   const pilotPages = compilePlanToPdf(pilotPlan, "preset-pilot");
@@ -401,6 +408,7 @@ test("pilot-1month.yaml and hobonichi-weeks.yaml presets parse and compile in Ty
 
   const fullRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/hobonichi-weeks.yaml"), "utf8"),
+    { merge: true },
   ) as DeepPartial<JournalConfig>;
   // Test spread mode on 1-month slice of hobonichi-weeks preset (offline, no network .ics fetch)
   const spreadCfg = resolveConfig({
@@ -518,6 +526,44 @@ test("week_num starts at 01 for Jan 1 and resets cleanly each calendar year in m
   assert.ok(jan2028);
   const w2028 = plan.units.find((u) => u.anchor === "w-2028-01-03");
   assert.equal(w2028?.bookmark, "W02 (M1)");
+});
+
+test("month_matrix supports NumPy 2D slicing (':, 0:4', ':, 0:5', [0, 3, 0, 7]) and reusable YAML anchors", () => {
+  const yamlSrc = `
+calendar:
+  year: 2027
+  start_date: "2027-01-01"
+  end_date: "2027-01-31"
+components:
+  base_cal: &base_cal
+    fill: month_matrix
+    weekday_header:
+      chars: 3
+pages:
+  - repeat: monthly
+    left:
+      table:
+        <<: *base_cal
+        slice: ":, 0:5"
+    right:
+      table:
+        <<: *base_cal
+        slice: [0, 3, 0, 7]
+`;
+  const parsed = parseYaml(yamlSrc, { merge: true }) as DeepPartial<JournalConfig>;
+  const plan = buildJournalPlan(resolveConfig(parsed));
+  const leftRoot = findFirstTable(plan.units[0]!.left!)!;
+  const leftMat = findFirstTable(leftRoot.cells[0]![0]!)!;
+  assert.equal(leftMat.col_tracks.length, 5); // Mon..Fri work week
+  assert.equal(leftMat.row_tracks.length, 7); // 1 header + 6 week rows
+
+  const rightRoot = findFirstTable(plan.units[0]!.right!)!;
+  const rightMat = findFirstTable(rightRoot.cells[0]![0]!)!;
+  assert.equal(rightMat.col_tracks.length, 7);
+  assert.equal(rightMat.row_tracks.length, 4); // 1 header + 3 sliced week rows
+
+  const pages = compilePlanToPdf(plan, "month-matrix-slice");
+  assert.equal(pages, 2);
 });
 
 test("ISO week numbers match standard calendar values", () => {
