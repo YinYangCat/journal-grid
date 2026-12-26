@@ -83,6 +83,7 @@ const zoomOutBtn = document.getElementById("zoom-out") as HTMLButtonElement;
 const zoomInBtn = document.getElementById("zoom-in") as HTMLButtonElement;
 const zoomResetBtn = document.getElementById("zoom-reset") as HTMLButtonElement;
 const zoomLabel = document.getElementById("zoom-label") as HTMLSpanElement;
+const viewModeSelect = document.getElementById("view-mode-select") as HTMLSelectElement;
 const pageMeta = document.getElementById("page-meta") as HTMLSpanElement;
 const previewStage = document.getElementById("preview-stage") as HTMLDivElement;
 const svgContainer = document.getElementById("svg-container") as HTMLDivElement;
@@ -120,6 +121,8 @@ interface ImportedCalendar {
 }
 
 let lastFullPlan: JournalPlan | null = null;
+let lastPreviewPlan: JournalPlan | null = null;
+let lastRenderedSvg: string | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
 const importedCalendars: ImportedCalendar[] = [];
@@ -466,6 +469,7 @@ function triggerPreview(): void {
 
   const isSample = scopeSelect.value === "sample";
   const previewPlan = isSample ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
+  lastPreviewPlan = previewPlan;
 
   const id = nextReqId++;
   latestPreviewReqId = id;
@@ -546,29 +550,73 @@ function mountSeparatedPages(rawSvg: string): void {
     (Number(rootSvg.getAttribute("data-height") ?? rootSvg.getAttribute("height")) || 532.91 * pageGroups.length) /
     pageGroups.length;
 
-  pageGroups.forEach((group, idx) => {
+  const makePageSvg = (group: Element): SVGSVGElement => {
     const pw = Number(group.getAttribute("data-page-width")) || fallbackW;
     const ph = Number(group.getAttribute("data-page-height")) || fallbackH;
-
-    const card = document.createElement("div");
-    card.className = "page-card";
-
-    const badge = document.createElement("div");
-    badge.className = "page-label";
-    badge.textContent = `Page ${idx + 1} / ${pageGroups.length}`;
-
     const pageSvg = document.createElementNS(svgNs, "svg");
     pageSvg.setAttribute("class", "typst-doc page-sheet");
     pageSvg.setAttribute("viewBox", `0 0 ${pw} ${ph}`);
     pageSvg.dataset.baseW = String(pw);
     pageSvg.dataset.baseH = String(ph);
-
     group.removeAttribute("transform");
     pageSvg.appendChild(group);
+    return pageSvg;
+  };
 
-    card.append(badge, pageSvg);
-    frag.appendChild(card);
-  });
+  const bookMode =
+    viewModeSelect.value === "book" &&
+    lastPreviewPlan !== null &&
+    lastPreviewPlan.paper.page_mode === "single";
+
+  if (bookMode && lastPreviewPlan) {
+    let cursor = 0;
+    for (const unit of lastPreviewPlan.units) {
+      if (cursor >= pageGroups.length) break;
+      if (unit.kind === "spread" && cursor + 1 < pageGroups.length) {
+        const card = document.createElement("div");
+        card.className = "page-card";
+        const badge = document.createElement("div");
+        badge.className = "page-label";
+        badge.textContent = `Pages ${cursor + 1}–${cursor + 2} / ${pageGroups.length}${unit.bookmark ? ` · ${unit.bookmark}` : ""}`;
+        const row = document.createElement("div");
+        row.className = "spread-row";
+        row.append(makePageSvg(pageGroups[cursor]!), makePageSvg(pageGroups[cursor + 1]!));
+        card.append(badge, row);
+        frag.appendChild(card);
+        cursor += 2;
+      } else {
+        const card = document.createElement("div");
+        card.className = "page-card";
+        const badge = document.createElement("div");
+        badge.className = "page-label";
+        badge.textContent = `Page ${cursor + 1} / ${pageGroups.length}${unit.bookmark ? ` · ${unit.bookmark}` : ""}`;
+        card.append(badge, makePageSvg(pageGroups[cursor]!));
+        frag.appendChild(card);
+        cursor += 1;
+      }
+    }
+    // Render any trailing pages if unit count differed
+    while (cursor < pageGroups.length) {
+      const card = document.createElement("div");
+      card.className = "page-card";
+      const badge = document.createElement("div");
+      badge.className = "page-label";
+      badge.textContent = `Page ${cursor + 1} / ${pageGroups.length}`;
+      card.append(badge, makePageSvg(pageGroups[cursor]!));
+      frag.appendChild(card);
+      cursor += 1;
+    }
+  } else {
+    pageGroups.forEach((group, idx) => {
+      const card = document.createElement("div");
+      card.className = "page-card";
+      const badge = document.createElement("div");
+      badge.className = "page-label";
+      badge.textContent = `Page ${idx + 1} / ${pageGroups.length}`;
+      card.append(badge, makePageSvg(group));
+      frag.appendChild(card);
+    });
+  }
 
   svgContainer.innerHTML = "";
   svgContainer.appendChild(frag);
@@ -591,6 +639,7 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
 
   if (res.kind === "svg") {
     if (res.id !== latestPreviewReqId) return;
+    lastRenderedSvg = res.svg;
     mountSeparatedPages(res.svg);
     showError(null);
     const scopeTag = scopeSelect.value === "sample" ? "sample" : "full";
@@ -690,6 +739,9 @@ zoomOutBtn.addEventListener("click", () => {
 zoomResetBtn.addEventListener("click", () => {
   zoom = 1;
   applyZoom();
+});
+viewModeSelect.addEventListener("change", () => {
+  if (lastRenderedSvg) mountSeparatedPages(lastRenderedSvg);
 });
 
 previewStage.addEventListener(

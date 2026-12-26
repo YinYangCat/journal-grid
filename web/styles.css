@@ -277,6 +277,26 @@ body {
   gap: 6px;
 }
 
+.spread-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.spread-row .page-sheet:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right-color: #c8c4bc;
+  box-shadow: -8px 12px 28px rgba(0, 0, 0, 0.5), inset -8px 0 12px -10px rgba(0, 0, 0, 0.22);
+}
+
+.spread-row .page-sheet:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+  box-shadow: 8px 12px 28px rgba(0, 0, 0, 0.5), inset 8px 0 12px -10px rgba(0, 0, 0, 0.22);
+}
+
 .page-label {
   font-size: 10.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -414,16 +434,16 @@ body {
 .ics-guide-tooltip {
   display: none;
   position: absolute;
+  left: 0;
   right: 0;
   top: calc(100% + 6px);
-  width: 245px;
   z-index: 50;
   background: #101216;
   border: 1px solid #3c4250;
   border-radius: 6px;
-  padding: 9px 10px;
+  padding: 8px 9px;
   color: var(--text);
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.45;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
   pointer-events: none;
