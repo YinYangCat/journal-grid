@@ -1,10 +1,4 @@
-#import "modules/common.typ": make-theme
-#import "modules/cover.typ": render-cover
-#import "modules/yearly.typ": render-yearly
-#import "modules/monthly_tracker.typ": render-monthly-tracker
-#import "modules/monthly_calendar.typ": render-monthly-calendar
-#import "modules/weekly_hobonichi.typ": render-weekly-hobonichi
-#import "modules/notes.typ": render-notes
+#import "blocks.typ": emit-single-page, emit-spread, make-theme, pdf-anchor, render-nodes
 
 #let plan-path = sys.inputs.at("plan", default: "/plan.json")
 #let plan = json(plan-path)
@@ -25,18 +19,20 @@
 
 #set par(leading: 0.55em, spacing: 0.5em)
 
-#for spread in plan.spreads {
-  if spread.kind == "cover" {
-    render-cover(spread, plan, th)
-  } else if spread.kind == "yearly_overview" {
-    render-yearly(spread, plan, th)
-  } else if spread.kind == "monthly_tracker" {
-    render-monthly-tracker(spread, plan, th)
-  } else if spread.kind == "monthly_calendar" {
-    render-monthly-calendar(spread, plan, th)
-  } else if spread.kind == "weekly_hobonichi" {
-    render-weekly-hobonichi(spread, plan, th)
-  } else if spread.kind == "notes" {
-    render-notes(spread, plan, th)
+#for unit in plan.units {
+  if unit.kind == "single" {
+    emit-single-page(plan.paper, th, side: unit.side, block(width: 100%, height: 100%, {
+      pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: plan.goodnotes.bookmarks)
+      render-nodes(unit.page, "col", 2.5, plan, th)
+    }))
+  } else {
+    let left-body = block(width: 100%, height: 100%, {
+      pdf-anchor(unit.anchor, unit.bookmark, level: unit.bookmark_level, enabled: plan.goodnotes.bookmarks)
+      render-nodes(unit.left, "col", 2.5, plan, th)
+    })
+    let right-body = block(width: 100%, height: 100%, {
+      render-nodes(unit.right, "col", 2.5, plan, th)
+    })
+    emit-spread(plan.paper, th, left-body, right-body)
   }
 }
