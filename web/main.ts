@@ -22,6 +22,7 @@ import {
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
+import aiGuideMd from "../docs/AI_GUIDE.md?raw";
 
 const STORAGE_KEY = "journalgen:yaml:v30";
 const PRESETS: Record<string, string> = {
@@ -285,6 +286,8 @@ const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlSamplePdfBtn = document.getElementById("dl-sample-pdf") as HTMLButtonElement;
 const dlSamplePdfStatus = document.getElementById("dl-sample-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
+const copyAiGuideBtn = document.getElementById("copy-ai-guide") as HTMLButtonElement;
+const copyAiGuideStatus = document.getElementById("copy-ai-guide-status") as HTMLSpanElement;
 const printModeSelect = document.getElementById("print-mode") as HTMLSelectElement;
 const printOptsEl = document.getElementById("print-opts") as HTMLDivElement;
 const printSheetSelect = document.getElementById("print-sheet") as HTMLSelectElement;
@@ -1225,6 +1228,18 @@ const downloadYaml = () => {
 };
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
+
+copyAiGuideBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(aiGuideMd);
+    copyAiGuideStatus.textContent = "Copied ✓";
+    window.setTimeout(() => {
+      copyAiGuideStatus.textContent = "Copy for AI ⎘";
+    }, 1800);
+  } catch {
+    downloadBlob(new Blob([aiGuideMd], { type: "text/markdown;charset=utf-8" }), "AI_GUIDE.md");
+  }
+});
 
 icsUrlAddBtn.addEventListener("click", () => addIcsUrlToYaml(icsUrlInput.value));
 icsUrlInput.addEventListener("keydown", (e) => {
