@@ -57,7 +57,6 @@ pages:
                   - Exercise
                   - Deep Work
                   - Read
-              - spacer: 2mm
               - name: Bad Habits
                 columns:
                   - Late Night

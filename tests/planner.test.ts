@@ -146,7 +146,7 @@ test("leap year 2028 includes 29 rows in February days_of_month table", () => {
   assert.equal(febTable.rows[28]!.label, "29");
 });
 
-test("table supports recursive nested columns (multi-level), spacers, custom widths, and blank logs", () => {
+test("table supports recursive nested columns, thick group dividers, fractional blank widths, and blank logs", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     pages: [
@@ -166,7 +166,7 @@ test("table supports recursive nested columns (multi-level), spacers, custom wid
                   "Read",
                 ],
               },
-              { spacer: "2mm" },
+              { name: "", width: 0.4 },
               { name: "Bad Habits", columns: ["Late Night", "Scroll"] },
             ],
           },
@@ -199,7 +199,8 @@ test("table supports recursive nested columns (multi-level), spacers, custom wid
   assert.deepEqual(leftTable.header_levels[1], [
     { name: "Body", start_index: 0, span: 2 },
   ]);
-  assert.equal(leftTable.columns[3]!.kind, "spacer");
+  assert.equal(leftTable.columns[3]!.width, 0.4);
+  assert.equal(leftTable.columns[4]!.thick_left, true);
 
   const pages = compilePlanWithTypst("table-recursive-columns", plan);
   assert.equal(pages, 2);

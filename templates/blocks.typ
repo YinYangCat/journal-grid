@@ -231,33 +231,26 @@
 
     box(width: 100%, height: 100%, clip: true, layout(avail => {
       let label-w = node.row_label_width_mm * 1mm
-      let spacer-sum = node.columns.fold(0mm, (acc, c) => acc + (if c.kind == "spacer" { c.width_mm * 1mm } else { 0mm }))
-      let total-units = node.columns.fold(0, (acc, c) => acc + (if c.kind == "col" { c.width } else { 0 }))
-      let unit-w = calc.max(1mm, (avail.width - label-w - spacer-sum) / calc.max(1, total-units))
+      let total-units = node.columns.fold(0.0, (acc, c) => acc + c.width)
+      let unit-w = calc.max(1mm, (avail.width - label-w) / calc.max(0.1, total-units))
 
-      // Precompute x-offset, width, and label orientation for every column/spacer
+      // Precompute x-offset, width, and label orientation for every column
       let spans = ()
       let cursor-x = label-w
       let has-vertical = false
       for c in node.columns {
-        if c.kind == "spacer" {
-          let sw = c.width_mm * 1mm
-          spans.push((kind: "spacer", x: cursor-x, w: sw))
-          cursor-x += sw
-        } else {
-          let cw = c.width * unit-w
-          let is-horiz = c.label == "horizontal" or (c.label == "auto" and (cw >= 13mm or c.name.len() <= 2))
-          if not is-horiz and c.name != "" { has-vertical = true }
-          spans.push((
-            kind: "col",
-            x: cursor-x,
-            w: cw,
-            name: c.name,
-            horiz: is-horiz,
-            tone: c.tone,
-          ))
-          cursor-x += cw
-        }
+        let cw = c.width * unit-w
+        let is-horiz = c.label == "horizontal" or (c.label == "auto" and (cw >= 13mm or c.name.len() <= 2))
+        if not is-horiz and c.name != "" { has-vertical = true }
+        spans.push((
+          x: cursor-x,
+          w: cw,
+          name: c.name,
+          horiz: is-horiz,
+          tone: c.tone,
+          thick: c.at("thick_left", default: false),
+        ))
+        cursor-x += cw
       }
 
       let tier-count = node.header_levels.len()
@@ -285,13 +278,14 @@
               let gw = (last-span.x + last-span.w) - gx
               let stroke-w = if lvl == 0 { 0.7pt } else { 0.45pt }
               let stroke-c = if lvl == 0 { th.ink } else { th.rule }
+              let left-sep = if lvl == 0 and first-span.thick { 0.9pt + th.ink } else { none }
               place(
                 top + left,
                 dx: gx,
                 box(
                   width: gw,
                   height: tier-h,
-                  stroke: (bottom: stroke-w + stroke-c),
+                  stroke: (bottom: stroke-w + stroke-c, left: left-sep),
                   align(center + horizon, text(size: 5.3pt, weight: "semibold", fill: if lvl == 0 { th.ink } else { th.muted })[#upper(g.name)]),
                 ),
               )
@@ -303,52 +297,48 @@
             place(bottom + left, dy: -1.5pt, text(size: 5.4pt, weight: "semibold", fill: th.muted)[#node.row_label])
           }
           for sp in spans {
-            if sp.kind == "col" {
-              place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
-              place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
-              place(bottom + left, dx: sp.x, line(length: sp.w, stroke: 0.6pt + th.rule))
-              if sp.name != "" {
-                if sp.horiz {
-                  place(
-                    bottom + left,
-                    dx: sp.x,
-                    box(
-                      width: sp.w,
-                      height: col-hdr-h,
-                      inset: (x: 1pt, bottom: 1.5pt),
-                      align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
-                    ),
-                  )
-                } else {
-                  place(
-                    bottom + left,
-                    dx: sp.x + sp.w / 2 - 2.4pt,
-                    dy: -1.5pt,
-                    rotate(-90deg, origin: bottom + left, reflow: false, {
-                      box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
-                    }),
-                  )
-                }
+            let left-stroke = if sp.thick { 0.9pt + th.ink } else { 0.35pt + th.grid }
+            place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: left-stroke))
+            if sp.name != "" {
+              if sp.horiz {
+                place(
+                  bottom + left,
+                  dx: sp.x,
+                  box(
+                    width: sp.w,
+                    height: col-hdr-h,
+                    inset: (x: 1pt, bottom: 1.5pt),
+                    align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
+                  ),
+                )
+              } else {
+                place(
+                  bottom + left,
+                  dx: sp.x + sp.w / 2 - 2.4pt,
+                  dy: -1.5pt,
+                  rotate(-90deg, origin: bottom + left, reflow: false, {
+                    box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
+                  }),
+                )
               }
             }
           }
-          if label-w > 0mm {
-            place(bottom + left, line(length: label-w, stroke: 0.6pt + th.rule))
-          }
+          place(bottom + left, line(length: avail.width, stroke: 0.6pt + th.rule))
         }),
         ..node.rows.map(r => {
           let bg = if r.shaded { th.weekend } else { none }
           let rc = tone-color(r.tone)
-          box(width: avail.width, height: row-h, {
-            if label-w > 0mm {
-              place(
-                top + left,
-                box(
-                  width: label-w,
-                  height: row-h,
-                  fill: bg,
-                  stroke: (bottom: 0.3pt + th.grid),
-                  align(left + horizon, pad(left: 0.5pt, {
+          box(
+            width: avail.width,
+            height: row-h,
+            fill: bg,
+            stroke: (bottom: 0.3pt + th.grid),
+            {
+              if label-w > 0mm {
+                place(
+                  left + horizon,
+                  dx: 0.5pt,
+                  {
                     if r.label != "" {
                       text(size: 5.7pt, weight: "semibold", fill: rc)[#r.label]
                     }
@@ -356,25 +346,15 @@
                       h(2pt)
                       text(size: 4.9pt, fill: if r.shaded { rc } else { th.muted })[#r.sublabel]
                     }
-                  })),
-                ),
-              )
-            }
-            for sp in spans {
-              if sp.kind == "col" {
-                place(
-                  top + left,
-                  dx: sp.x,
-                  box(
-                    width: sp.w,
-                    height: row-h,
-                    fill: bg,
-                    stroke: (left: 0.3pt + th.grid, right: 0.3pt + th.grid, bottom: 0.3pt + th.grid),
-                  ),
+                  },
                 )
               }
-            }
-          })
+              for sp in spans {
+                let left-stroke = if sp.thick { 0.9pt + th.ink } else { 0.3pt + th.grid }
+                place(top + left, dx: sp.x, line(start: (0pt, 0pt), end: (0pt, row-h), stroke: left-stroke))
+              }
+            },
+          )
         }),
       )
     }))

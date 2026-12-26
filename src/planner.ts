@@ -56,18 +56,13 @@ export interface ResolvedTableRow {
   shaded: boolean;
 }
 
-export type ResolvedTableColumn =
-  | {
-      kind: "col";
-      name: string;
-      width: number;
-      label: TableLabelOrientation;
-      tone: "normal" | "saturday" | "sunday";
-    }
-  | {
-      kind: "spacer";
-      width_mm: number;
-    };
+export interface ResolvedTableColumn {
+  name: string;
+  width: number;
+  label: TableLabelOrientation;
+  tone: "normal" | "saturday" | "sunday";
+  thick_left: boolean;
+}
 
 export interface ResolvedTableGroup {
   name: string;
@@ -547,47 +542,56 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
       if (colsSpec === "days_of_week") {
         for (const day of ctx.week!.days) {
           resolvedCols.push({
-            kind: "col",
             name: day.day_short.slice(0, 1),
             width: 1,
             label: "horizontal",
             tone: day.is_sunday ? "sunday" : day.is_saturday ? "saturday" : "normal",
+            thick_left: false,
           });
         }
       } else {
-        const walkColumns = (entries: TableColumnEntryConfig[], level: number): void => {
-          for (const entry of entries) {
+        const walkColumns = (
+          entries: TableColumnEntryConfig[],
+          level: number,
+          markNextThick: boolean,
+        ): void => {
+          let pendingThick = markNextThick;
+          for (let idx = 0; idx < entries.length; idx++) {
+            const entry = entries[idx]!;
+            // Draw a thicker vertical divider between top-level sibling groups/columns
+            if (level === 0 && idx > 0 && rawGroups.length > 0) {
+              pendingThick = true;
+            }
             if (typeof entry === "string") {
               resolvedCols.push({
-                kind: "col",
                 name: entry,
                 width: 1,
                 label: "auto",
                 tone: "normal",
+                thick_left: pendingThick,
               });
-            } else if ("spacer" in entry) {
-              const widthMm =
-                typeof entry.spacer === "string" ? parseGapMm(entry.spacer, "spacer") : 2;
-              resolvedCols.push({ kind: "spacer", width_mm: widthMm });
+              pendingThick = false;
             } else if (entry.columns && entry.columns.length > 0) {
               const startIndex = resolvedCols.length;
-              walkColumns(entry.columns, level + 1);
+              walkColumns(entry.columns, level + 1, pendingThick);
+              pendingThick = false;
               const span = resolvedCols.length - startIndex;
               if (span > 0) {
                 rawGroups.push({ level, name: entry.name, start_index: startIndex, span });
               }
             } else {
               resolvedCols.push({
-                kind: "col",
                 name: entry.name,
                 width: entry.width ?? 1,
                 label: entry.label ?? "auto",
                 tone: "normal",
+                thick_left: pendingThick,
               });
+              pendingThick = false;
             }
           }
         };
-        walkColumns(colsSpec as TableColumnEntryConfig[], 0);
+        walkColumns(colsSpec as TableColumnEntryConfig[], 0, false);
       }
 
       const maxLevel = rawGroups.reduce((m, g) => Math.max(m, g.level), -1);

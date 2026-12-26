@@ -12,7 +12,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v5";
+const STORAGE_KEY = "journalgen:yaml:v6";
 const PRESETS: Record<string, string> = {
   pilot: pilotPresetYaml,
   full: fullPresetYaml,
@@ -42,7 +42,7 @@ const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> =
   {
     label: "table (month)",
     title: "Monthly tracker table with nested columns & custom widths",
-    snippet: `- block: table\n  rows: days_of_month\n  size: 1fr\n  columns:\n    - name: Good Habits\n      columns:\n        - name: Sleep\n          width: 2\n        - Exercise\n    - spacer: 2mm\n    - name: Bad Habits\n      columns:\n        - Late Night\n`,
+    snippet: `- block: table\n  rows: days_of_month\n  size: 1fr\n  columns:\n    - name: Good Habits\n      columns:\n        - name: Sleep\n          width: 2\n        - Exercise\n    - name: Bad Habits\n      columns:\n        - Late Night\n`,
   },
   {
     label: "table (log)",

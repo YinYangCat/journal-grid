@@ -73,14 +73,7 @@ export interface TableColumnObjectConfig {
   columns?: TableColumnEntryConfig[];
 }
 
-export interface TableColumnSpacerConfig {
-  spacer: string | boolean; // e.g. "2mm" or true (default 2mm)
-}
-
-export type TableColumnEntryConfig =
-  | string
-  | TableColumnObjectConfig
-  | TableColumnSpacerConfig;
+export type TableColumnEntryConfig = string | TableColumnObjectConfig;
 
 export type TableColumnsConfig = "days_of_week" | TableColumnEntryConfig[];
 
@@ -494,15 +487,7 @@ function validateNodeList(
             const cf = `${cfBase}[${ci}]`;
             if (typeof entry === "string") continue;
             if (!entry || typeof entry !== "object") {
-              throw new Error(`Invalid config: "${cf}" must be a string, column object, or spacer.`);
-            }
-            if ("spacer" in entry) {
-              if (typeof entry.spacer === "string") {
-                parseGapMm(entry.spacer, `${cf}.spacer`);
-              } else if (typeof entry.spacer !== "boolean") {
-                throw new Error(`Invalid config: "${cf}.spacer" must be true or "<number>mm".`);
-              }
-              continue;
+              throw new Error(`Invalid config: "${cf}" must be a string or column object.`);
             }
             if (typeof entry.name !== "string") {
               throw new Error(`Invalid config: "${cf}.name" must be a string.`);
@@ -515,8 +500,8 @@ function validateNodeList(
             } else {
               if (entry.width !== undefined) {
                 const w = assertPositiveNumber(entry.width, `${cf}.width`);
-                if (!Number.isInteger(w) || w > 6) {
-                  throw new Error(`Invalid config: "${cf}.width" must be an integer 1..6.`);
+                if (w > 6) {
+                  throw new Error(`Invalid config: "${cf}.width" must be between 0 and 6.`);
                 }
               }
               if (
@@ -690,7 +675,6 @@ export function defaultPages(gridStyle: GridStyle): PageEntryConfig[] {
                     "Read",
                   ],
                 },
-                { spacer: "2mm" },
                 {
                   name: "Bad Habits",
                   columns: ["Late Night", "Junk Food", "Scroll"],
