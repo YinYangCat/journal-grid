@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 import { buildJournalPlan } from "./planner.js";
 import { type DeepPartial, type JournalConfig, resolveConfig } from "./schema.js";
 
@@ -13,7 +14,7 @@ interface CliArgs {
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  let configPath = "presets/hobonichi-weeks.json";
+  let configPath = "presets/hobonichi-weeks.yaml";
   let outPath = "out/journal.pdf";
   let planOnly = false;
   let pngDir: string | null = null;
@@ -30,7 +31,7 @@ function parseArgs(argv: string[]): CliArgs {
       pngDir = argv[++i] ?? null;
     } else if (arg === "--help" || arg === "-h") {
       console.log(`Usage: journal-cli [options]
-  -c, --config <path>   Path to journal JSON config (default: presets/hobonichi-weeks.json)
+  -c, --config <path>   Path to journal YAML or JSON config (default: presets/hobonichi-weeks.yaml)
   -o, --out <path>      Output PDF path (default: out/journal.pdf)
       --plan-only       Write resolved plan JSON without compiling PDF
       --png-dir <dir>   Also render PNG previews via pdftoppm into <dir>`);
@@ -49,14 +50,20 @@ function main(): void {
 
   const absConfig = path.resolve(process.cwd(), args.configPath);
   const absOut = path.resolve(process.cwd(), args.outPath);
-  const outDir = path.dirname(absOut);
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(path.dirname(absOut), { recursive: true });
 
-  const rawJson = JSON.parse(readFileSync(absConfig, "utf8")) as DeepPartial<JournalConfig>;
-  const config = resolveConfig(rawJson);
+  const rawText = readFileSync(absConfig, "utf8");
+  const rawParsed = (
+    /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText)
+  ) as DeepPartial<JournalConfig>;
+  const config = resolveConfig(rawParsed);
   const plan = buildJournalPlan(config);
 
-  const planPath = absOut.replace(/\.pdf$/i, "") + ".plan.json";
+  // Always stage plan.json inside repoRoot/out/.plans so --out outside repoRoot never escapes Typst --root.
+  const plansDir = path.join(repoRoot, "out", ".plans");
+  mkdirSync(plansDir, { recursive: true });
+  const baseName = path.basename(absOut, path.extname(absOut));
+  const planPath = path.join(plansDir, `${baseName}.plan.json`);
   writeFileSync(planPath, JSON.stringify(plan, null, 2), "utf8");
 
   if (args.planOnly) {
@@ -93,7 +100,7 @@ function main(): void {
   if (args.pngDir) {
     const absPngDir = path.resolve(process.cwd(), args.pngDir);
     mkdirSync(absPngDir, { recursive: true });
-    const prefix = path.join(absPngDir, path.basename(absOut, path.extname(absOut)));
+    const prefix = path.join(absPngDir, baseName);
     execFileSync("pdftoppm", ["-png", "-r", "150", absOut, prefix], { stdio: "inherit" });
     console.log(`Rendered PNG previews -> ${absPngDir}`);
   }

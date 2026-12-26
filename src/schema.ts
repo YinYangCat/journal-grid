@@ -205,6 +205,9 @@ export const DEFAULT_THEME: ThemeConfig = {
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
+const VALID_RIGHT_LAYOUTS = new Set(["grid", "split_tracker_notes", "lined"]);
 
 function assertPositiveNumber(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -220,9 +223,18 @@ function assertNonNegativeNumber(value: unknown, field: string): number {
   return value;
 }
 
-function assertIsoDate(value: string, field: string): string {
-  if (!ISO_DATE_RE.test(value)) {
-    throw new Error(`Invalid config: "${field}" must be YYYY-MM-DD (got "${value}").`);
+function assertHexColor(value: unknown, field: string): string {
+  if (typeof value !== "string" || !HEX_COLOR_RE.test(value)) {
+    throw new Error(
+      `Invalid config: "${field}" must be a 6-digit hex color like "#262626" (got ${JSON.stringify(value)}).`,
+    );
+  }
+  return value;
+}
+
+function assertIsoDate(value: unknown, field: string): string {
+  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) {
+    throw new Error(`Invalid config: "${field}" must be YYYY-MM-DD (got ${JSON.stringify(value)}).`);
   }
   const [y, m, d] = value.split("-").map(Number) as [number, number, number];
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -236,18 +248,101 @@ function assertIsoDate(value: string, field: string): string {
   return value;
 }
 
+function validateSections(rawSections: unknown): SectionConfig[] {
+  if (!Array.isArray(rawSections) || rawSections.length === 0) {
+    throw new Error(`Invalid config: "sections" must be a non-empty array.`);
+  }
+
+  for (let i = 0; i < rawSections.length; i++) {
+    const sec = rawSections[i] as Record<string, unknown> | null;
+    const prefix = `sections[${i}]`;
+    if (!sec || typeof sec !== "object") {
+      throw new Error(`Invalid config: "${prefix}" must be an object.`);
+    }
+
+    const type = sec.type;
+    if (type === "cover") {
+      continue;
+    } else if (type === "yearly_overview") {
+      if (sec.columns !== undefined) {
+        const cols = assertPositiveNumber(sec.columns, `${prefix}.columns`);
+        if (!Number.isInteger(cols) || cols > 6) {
+          throw new Error(`Invalid config: "${prefix}.columns" must be an integer 1..6.`);
+        }
+      }
+    } else if (type === "monthly_loop") {
+      if (!Array.isArray(sec.items) || sec.items.length === 0) {
+        throw new Error(`Invalid config: "${prefix}.items" must be a non-empty array.`);
+      }
+      for (let j = 0; j < sec.items.length; j++) {
+        const item = sec.items[j] as Record<string, unknown> | null;
+        const itemPrefix = `${prefix}.items[${j}]`;
+        if (!item || typeof item !== "object") {
+          throw new Error(`Invalid config: "${itemPrefix}" must be an object.`);
+        }
+        if (item.type === "monthly_tracker") {
+          if (item.habits !== undefined && !Array.isArray(item.habits)) {
+            throw new Error(`Invalid config: "${itemPrefix}.habits" must be an array of strings.`);
+          }
+          if (item.blank_rows !== undefined) {
+            assertNonNegativeNumber(item.blank_rows, `${itemPrefix}.blank_rows`);
+          }
+        } else if (item.type === "monthly_calendar") {
+          continue;
+        } else if (item.type === "weekly_hobonichi") {
+          if (item.right_page !== undefined) {
+            const rp = item.right_page as Record<string, unknown> | null;
+            if (!rp || typeof rp !== "object") {
+              throw new Error(`Invalid config: "${itemPrefix}.right_page" must be an object.`);
+            }
+            if (rp.layout !== undefined && !VALID_RIGHT_LAYOUTS.has(String(rp.layout))) {
+              throw new Error(
+                `Invalid config: "${itemPrefix}.right_page.layout" must be "grid", "split_tracker_notes", or "lined".`,
+              );
+            }
+            if (rp.mini_habits !== undefined && !Array.isArray(rp.mini_habits)) {
+              throw new Error(`Invalid config: "${itemPrefix}.right_page.mini_habits" must be an array.`);
+            }
+          }
+        } else {
+          throw new Error(
+            `Invalid config: unknown "${itemPrefix}.type" ${JSON.stringify(item.type)} (expected "monthly_tracker", "monthly_calendar", or "weekly_hobonichi").`,
+          );
+        }
+      }
+    } else if (type === "notes") {
+      assertNonNegativeNumber(sec.count, `${prefix}.count`);
+      if (sec.grid_style !== undefined && !VALID_GRID_STYLES.has(sec.grid_style as GridStyle)) {
+        throw new Error(`Invalid config: invalid "${prefix}.grid_style" ${JSON.stringify(sec.grid_style)}.`);
+      }
+    } else {
+      throw new Error(
+        `Invalid config: unknown "${prefix}.type" ${JSON.stringify(type)} (expected "cover", "yearly_overview", "monthly_loop", or "notes").`,
+      );
+    }
+  }
+
+  return rawSections as SectionConfig[];
+}
+
 export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConfig {
+  if (!raw || typeof raw !== "object") {
+    throw new Error(`Invalid config: root document must be an object.`);
+  }
+
   const year = raw.calendar?.year ?? new Date().getUTCFullYear() + 1;
   if (!Number.isInteger(year) || year < 1900 || year > 2999) {
     throw new Error(`Invalid config: "calendar.year" must be an integer between 1900 and 2999.`);
   }
 
-  const startDate = raw.calendar?.start_date
-    ? assertIsoDate(raw.calendar.start_date, "calendar.start_date")
-    : `${year}-01-01`;
-  const endDate = raw.calendar?.end_date
-    ? assertIsoDate(raw.calendar.end_date, "calendar.end_date")
-    : `${year}-12-31`;
+  const startDate =
+    raw.calendar?.start_date !== undefined
+      ? assertIsoDate(raw.calendar.start_date, "calendar.start_date")
+      : `${year}-01-01`;
+  const endDate =
+    raw.calendar?.end_date !== undefined
+      ? assertIsoDate(raw.calendar.end_date, "calendar.end_date")
+      : `${year}-12-31`;
 
   if (startDate > endDate) {
     throw new Error(
@@ -261,21 +356,24 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
   }
 
   const monthNames = raw.calendar?.month_names ?? DEFAULT_MONTH_NAMES;
-  if (monthNames.length !== 12) {
+  if (!Array.isArray(monthNames) || monthNames.length !== 12) {
     throw new Error(`Invalid config: "calendar.month_names" must have 12 entries.`);
   }
 
   const monthShortNames = raw.calendar?.month_short_names ?? DEFAULT_MONTH_SHORT_NAMES;
-  if (monthShortNames.length !== 12) {
+  if (!Array.isArray(monthShortNames) || monthShortNames.length !== 12) {
     throw new Error(`Invalid config: "calendar.month_short_names" must have 12 entries.`);
   }
 
   const dayShortNames = raw.calendar?.day_short_names ?? DEFAULT_DAY_SHORT_NAMES;
-  if (dayShortNames.length !== 7) {
+  if (!Array.isArray(dayShortNames) || dayShortNames.length !== 7) {
     throw new Error(`Invalid config: "calendar.day_short_names" must have 7 entries (Sun..Sat).`);
   }
 
   const weekendDays = raw.calendar?.weekend_days ?? [0, 6];
+  if (!Array.isArray(weekendDays)) {
+    throw new Error(`Invalid config: "calendar.weekend_days" must be an array of integers 0..6.`);
+  }
   for (const d of weekendDays) {
     if (!Number.isInteger(d) || d < 0 || d > 6) {
       throw new Error(`Invalid config: "calendar.weekend_days" entries must be integers 0..6.`);
@@ -336,12 +434,7 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
   }
 
   const gridStyle = raw.grid?.style ?? "square";
-  if (
-    gridStyle !== "square" &&
-    gridStyle !== "dot" &&
-    gridStyle !== "lined" &&
-    gridStyle !== "blank"
-  ) {
+  if (!VALID_GRID_STYLES.has(gridStyle)) {
     throw new Error(`Invalid config: invalid "grid.style" "${String(gridStyle)}".`);
   }
 
@@ -349,14 +442,20 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
 
   const theme: ThemeConfig = {
     font_family: raw.theme?.font_family ?? DEFAULT_THEME.font_family,
-    ink: raw.theme?.ink ?? DEFAULT_THEME.ink,
-    muted: raw.theme?.muted ?? DEFAULT_THEME.muted,
-    accent: raw.theme?.accent ?? DEFAULT_THEME.accent,
-    saturday_accent: raw.theme?.saturday_accent ?? DEFAULT_THEME.saturday_accent,
-    grid_line: raw.theme?.grid_line ?? DEFAULT_THEME.grid_line,
-    rule_line: raw.theme?.rule_line ?? DEFAULT_THEME.rule_line,
-    surface: raw.theme?.surface ?? DEFAULT_THEME.surface,
-    weekend_tint: raw.theme?.weekend_tint ?? DEFAULT_THEME.weekend_tint,
+    ink: assertHexColor(raw.theme?.ink ?? DEFAULT_THEME.ink, "theme.ink"),
+    muted: assertHexColor(raw.theme?.muted ?? DEFAULT_THEME.muted, "theme.muted"),
+    accent: assertHexColor(raw.theme?.accent ?? DEFAULT_THEME.accent, "theme.accent"),
+    saturday_accent: assertHexColor(
+      raw.theme?.saturday_accent ?? DEFAULT_THEME.saturday_accent,
+      "theme.saturday_accent",
+    ),
+    grid_line: assertHexColor(raw.theme?.grid_line ?? DEFAULT_THEME.grid_line, "theme.grid_line"),
+    rule_line: assertHexColor(raw.theme?.rule_line ?? DEFAULT_THEME.rule_line, "theme.rule_line"),
+    surface: assertHexColor(raw.theme?.surface ?? DEFAULT_THEME.surface, "theme.surface"),
+    weekend_tint: assertHexColor(
+      raw.theme?.weekend_tint ?? DEFAULT_THEME.weekend_tint,
+      "theme.weekend_tint",
+    ),
   };
 
   const goodnotes: GoodNotesConfig = {
@@ -389,7 +488,8 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     { type: "notes", count: 4, title: "Notes", grid_style: gridStyle },
   ];
 
-  const sections = raw.sections && raw.sections.length > 0 ? raw.sections : defaultSections;
+  const sections =
+    raw.sections !== undefined ? validateSections(raw.sections) : defaultSections;
 
   return {
     calendar: {

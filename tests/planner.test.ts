@@ -1,9 +1,43 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { buildJournalPlan, getIsoWeek } from "../src/planner.js";
 import { resolveConfig } from "../src/schema.js";
 
-test("resolveConfig applies hobonichi-weeks defaults and validates ranges", () => {
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+function compilePlanWithTypst(name: string, plan: ReturnType<typeof buildJournalPlan>): number {
+  const testDir = path.join(REPO_ROOT, "out", ".test");
+  mkdirSync(testDir, { recursive: true });
+  const planPath = path.join(testDir, `${name}.plan.json`);
+  const pdfPath = path.join(testDir, `${name}.pdf`);
+  writeFileSync(planPath, JSON.stringify(plan), "utf8");
+
+  const relPlan = "/" + path.relative(REPO_ROOT, planPath).split(path.sep).join("/");
+  execFileSync("typst", [
+    "compile",
+    "--root",
+    REPO_ROOT,
+    "--font-path",
+    path.join(REPO_ROOT, "assets", "fonts"),
+    "--ignore-system-fonts",
+    "--input",
+    `plan=${relPlan}`,
+    path.join(REPO_ROOT, "templates", "main.typ"),
+    pdfPath,
+  ]);
+
+  const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+  const match = info.match(/^Pages:\s+(\d+)/m);
+  rmSync(planPath, { force: true });
+  rmSync(pdfPath, { force: true });
+  return match ? Number(match[1]) : 0;
+}
+
+test("resolveConfig applies hobonichi-weeks defaults and validates ranges, colors, and sections", () => {
   const cfg = resolveConfig({ calendar: { year: 2027 } });
   assert.equal(cfg.paper.width_mm, 94);
   assert.equal(cfg.paper.height_mm, 188);
@@ -18,7 +52,21 @@ test("resolveConfig applies hobonichi-weeks defaults and validates ranges", () =
     resolveConfig({ calendar: { year: 2027, start_date: "2027-02-29" } }),
   );
   assert.throws(() =>
-    resolveConfig({ paper: { preset: "custom", width_mm: 40, height_mm: 100, margins_mm: { top: 5, bottom: 5, inner: 15, outer: 15 } } }),
+    resolveConfig({
+      paper: { preset: "custom", width_mm: 40, height_mm: 100, margins_mm: { top: 5, bottom: 5, inner: 15, outer: 15 } },
+    }),
+  );
+  assert.throws(
+    () => resolveConfig({ theme: { accent: "#B84" } }),
+    /theme\.accent/,
+  );
+  assert.throws(
+    () => resolveConfig({ sections: [{ type: "weekly" } as never] }),
+    /sections\[0\]\.type/,
+  );
+  assert.throws(
+    () => resolveConfig({ sections: [{ type: "monthly_loop", items: [] }] }),
+    /sections\[0\]\.items/,
   );
 });
 
@@ -98,16 +146,55 @@ test("1-month pilot clamps boundary week so Jan 1–3, 2027 are not dropped", ()
   assert.ok(coveredJanDays.has("2027-01-31"));
 });
 
-test("cross-year academic range spans 10 months cleanly", () => {
+test("anchor safety prevents broken or duplicate labels when sections are omitted or repeated", () => {
   const cfg = resolveConfig({
-    calendar: { year: 2026, start_date: "2026-09-01", end_date: "2027-06-30" },
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
+    sections: [
+      { type: "cover", title: "Cover 1" },
+      { type: "cover", title: "Cover 2" },
+      { type: "yearly_overview", columns: 2 },
+      { type: "notes", count: 1, title: "A" },
+      { type: "notes", count: 1, title: "B" },
+    ],
   });
   const plan = buildJournalPlan(cfg);
-  assert.equal(plan.nav.months.length, 10);
-  assert.equal(plan.nav.months[0]!.year, 2026);
-  assert.equal(plan.nav.months[0]!.month, 9);
-  assert.equal(plan.nav.months[9]!.year, 2027);
-  assert.equal(plan.nav.months[9]!.month, 6);
+  const anchors = plan.spreads.map((s) => s.anchor);
+  assert.equal(new Set(anchors).size, anchors.length, "all anchors unique");
+
+  const yearly = plan.spreads.find((s) => s.kind === "yearly_overview");
+  assert.ok(yearly && yearly.kind === "yearly_overview");
+  assert.equal(yearly.months[0]!.target_anchor, null, "no broken link when monthly_loop omitted");
+
+  // Compiles cleanly in Typst with zero missing-label or duplicate-label errors
+  const pages = compilePlanWithTypst("anchor-safety", plan);
+  assert.equal(pages, 5);
+});
+
+test("Typst compiles spread mode and split_tracker_notes with exact page counts", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-04", end_date: "2027-01-10" },
+    paper: { preset: "hobonichi-weeks", page_mode: "spread" },
+    grid: { style: "dot", pitch_mm: 4 },
+    sections: [
+      {
+        type: "monthly_loop",
+        items: [
+          { type: "monthly_tracker", habits: ["Sleep", "Run"], blank_rows: 1 },
+          {
+            type: "weekly_hobonichi",
+            right_page: {
+              layout: "split_tracker_notes",
+              mini_habits: ["Water", "Stretch", "Read"],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  // In spread mode, 1 monthly_tracker spread + 1 weekly spread = 2 wide PDF pages
+  const pages = compilePlanWithTypst("spread-and-split", plan);
+  assert.equal(pages, 2);
 });
 
 test("ISO week numbers match standard calendar values", () => {

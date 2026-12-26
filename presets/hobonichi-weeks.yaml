@@ -1,0 +1,59 @@
+# Hobonichi Weeks–Style Custom Journal (Full Year)
+# Edit any value and press Ctrl+Enter to regenerate.
+
+calendar:
+  year: 2027
+  week_start: monday # monday | sunday
+
+paper:
+  preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
+  page_mode: single       # single | spread
+
+grid:
+  style: square # square | dot | lined | blank
+  pitch_mm: 3.55
+
+theme:
+  accent: "#B84A39"          # Sundays & highlights
+  saturday_accent: "#466982" # Saturdays
+  weekend_tint: "#F7F5F0"
+
+goodnotes:
+  hyperlinks: true
+  bookmarks: true
+
+sections:
+  - type: cover
+    title: Weekly Journal
+    subtitle: Custom Hobonichi Weeks Edition
+    show_year: true
+
+  - type: yearly_overview
+    title: 2027 Overview
+    columns: 3
+
+  - type: monthly_loop
+    items:
+      - type: monthly_tracker
+        title: Monthly Tracker
+        habits:
+          - Sleep 7h+
+          - Exercise
+          - Deep Work
+          - Read 20m
+          - Journal
+        blank_rows: 3
+        show_goals_box: true
+        show_notes_box: true
+
+      - type: weekly_hobonichi
+        show_week_number: true
+        show_mini_calendar: true
+        right_page:
+          layout: grid # grid | split_tracker_notes | lined
+          header_label: Notes & Tasks
+
+  - type: notes
+    count: 8
+    title: Notes
+    grid_style: square

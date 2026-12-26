@@ -16,16 +16,18 @@
     v(6pt)
 
     let cols = calc.max(1, spread.columns)
+    let rows = calc.ceil(spread.months.len() / cols)
+    let dense = cols >= 3 or rows > 4
     grid(
       columns: (1fr,) * cols,
       column-gutter: 5pt,
-      row-gutter: 8pt,
+      row-gutter: if dense { 5pt } else { 8pt },
       ..spread.months.map(m =>
         render-mini-calendar(
           m,
           th,
           hyperlinks: plan.goodnotes.hyperlinks,
-          compact: cols >= 3,
+          compact: dense,
         )
       ),
     )

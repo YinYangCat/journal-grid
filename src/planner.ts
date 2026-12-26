@@ -35,7 +35,7 @@ export interface MiniCalendarMonth {
   month: number; // 1..12
   label: string;
   short_label: string;
-  target_anchor: string;
+  target_anchor: string | null;
   weekday_headers: string[];
   weeks: MiniCalendarCell[][];
 }
@@ -43,20 +43,12 @@ export interface MiniCalendarMonth {
 export interface PlannedWeek {
   id: string; // e.g. "w-2027-01-04"
   iso_week: number;
-  iso_week_year: number;
   owner_year: number;
   owner_month: number; // 1..12
   start_iso: string;
   end_iso: string;
-  header_range: string; // e.g. "Jan 4 – 10" or "Jan 25 – 31"
+  header_range: string; // e.g. "Jan 4 – 10"
   days: PlannedDay[];
-}
-
-export interface NavItem {
-  label: string;
-  anchor: string;
-  year: number;
-  month: number;
 }
 
 export type PlannedSpread =
@@ -113,7 +105,7 @@ export type PlannedSpread =
       month: number;
       month_name: string;
       month_short: string;
-      month_anchor: string;
+      month_anchor: string | null;
       week: PlannedWeek;
       show_week_number: boolean;
       mini_calendar: MiniCalendarMonth | null;
@@ -139,7 +131,6 @@ export interface JournalPlan {
     start_date: string;
     end_date: string;
     week_start: WeekStart;
-    total_spreads: number;
   };
   paper: JournalConfig["paper"];
   grid: JournalConfig["grid"];
@@ -147,7 +138,6 @@ export interface JournalPlan {
   goodnotes: JournalConfig["goodnotes"];
   nav: {
     yearly_anchor: string | null;
-    months: NavItem[];
   };
   spreads: PlannedSpread[];
 }
@@ -332,15 +322,12 @@ export function buildWeeksForRange(
       days.push(makePlannedDay(addDays(cursor, i), config, startIso, endIso));
     }
 
-    // Assign week to the month of its midpoint day (index 3 -> Thu for Mon-start, Wed for Sun-start),
-    // clamped into the requested month list so boundary weeks are never dropped or duplicated.
     const midpoint = days[3]!;
     let ownerYear = midpoint.year;
     let ownerMonth = midpoint.month;
     let key = monthKey(ownerYear, ownerMonth);
     if (!monthKeys.has(key)) {
-      const midIso = midpoint.iso;
-      if (midIso < startIso) {
+      if (midpoint.iso < startIso) {
         ownerYear = firstMonth.year;
         ownerMonth = firstMonth.month;
       } else {
@@ -352,7 +339,7 @@ export function buildWeeksForRange(
 
     const firstDay = days[0]!;
     const lastDay = days[6]!;
-    const { week: isoWeek, year: isoWeekYear } = getIsoWeek(addDays(cursor, 3));
+    const { week: isoWeek } = getIsoWeek(addDays(cursor, 3));
     const headerRange =
       firstDay.month === lastDay.month
         ? `${firstDay.month_short} ${firstDay.day} – ${lastDay.day}`
@@ -361,7 +348,6 @@ export function buildWeeksForRange(
     const plannedWeek: PlannedWeek = {
       id: `w-${firstDay.iso}`,
       iso_week: isoWeek,
-      iso_week_year: isoWeekYear,
       owner_year: ownerYear,
       owner_month: ownerMonth,
       start_iso: firstDay.iso,
@@ -384,12 +370,13 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
 
   const spreads: PlannedSpread[] = [];
   let yearlyAnchor: string | null = null;
-  const navMonths: NavItem[] = months.map(({ year, month }) => ({
-    label: config.calendar.month_short_names[month - 1] ?? "",
-    anchor: monthAnchor(year, month),
-    year,
-    month,
-  }));
+
+  const usedAnchors = new Map<string, number>();
+  const uniqueAnchor = (base: string): string => {
+    const count = usedAnchors.get(base) ?? 0;
+    usedAnchors.set(base, count + 1);
+    return count === 0 ? base : `${base}-${count + 1}`;
+  };
 
   for (const section of config.sections) {
     if (section.type === "cover") {
@@ -403,7 +390,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
             : `${startYear}–${endYear}`;
       spreads.push({
         kind: "cover",
-        anchor: "cover",
+        anchor: uniqueAnchor("cover"),
         bookmark: section.title ?? "Cover",
         title: section.title ?? "Weekly Journal",
         subtitle: section.subtitle ?? "",
@@ -411,30 +398,32 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
         date_range_label: `${startIso} to ${endIso}`,
       });
     } else if (section.type === "yearly_overview") {
-      yearlyAnchor = "yearly-overview";
+      const anchor = uniqueAnchor("yearly-overview");
+      if (!yearlyAnchor) yearlyAnchor = anchor;
       spreads.push({
         kind: "yearly_overview",
-        anchor: yearlyAnchor,
+        anchor,
         bookmark: section.title ?? `${config.calendar.year} Overview`,
         title: section.title ?? `${config.calendar.year} Overview`,
         columns: section.columns ?? 3,
         months: months.map(({ year, month }) => buildMiniCalendar(year, month, config)),
       });
     } else if (section.type === "monthly_loop") {
+      const hasWeeklyInLoop = section.items.some((it) => it.type === "weekly_hobonichi");
       for (const { year, month } of months) {
         const mName = config.calendar.month_names[month - 1] ?? "";
         const mShort = config.calendar.month_short_names[month - 1] ?? "";
         const mAnchor = monthAnchor(year, month);
         const mWeeks = weeksByMonth.get(monthKey(year, month)) ?? [];
-        const firstWeekAnchor = mWeeks[0]?.id ?? null;
+        const firstWeekAnchor = hasWeeklyInLoop ? (mWeeks[0]?.id ?? null) : null;
 
         let assignedMonthAnchor = false;
         const claimAnchor = (fallback: string): string => {
           if (!assignedMonthAnchor) {
             assignedMonthAnchor = true;
-            return mAnchor;
+            return uniqueAnchor(mAnchor);
           }
-          return fallback;
+          return uniqueAnchor(fallback);
         };
 
         for (const item of section.items) {
@@ -481,7 +470,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
               const highlight = new Set(week.days.map((d) => d.iso));
               spreads.push({
                 kind: "weekly_hobonichi",
-                anchor: assignedMonthAnchor ? week.id : claimAnchor(week.id),
+                anchor: assignedMonthAnchor ? uniqueAnchor(week.id) : claimAnchor(week.id),
                 bookmark: `W${String(week.iso_week).padStart(2, "0")} (${week.header_range})`,
                 year,
                 month,
@@ -509,7 +498,7 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
       for (let i = 1; i <= count; i++) {
         spreads.push({
           kind: "notes",
-          anchor: `notes-${i}`,
+          anchor: uniqueAnchor(`notes-${i}`),
           bookmark: i === 1 ? (section.title ?? "Notes") : "",
           title: section.title ?? "Notes",
           page_index: i,
@@ -520,21 +509,42 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     }
   }
 
+  // Guarantee every hyperlink target points to an actual emitted anchor (prevents Typst missing-label errors).
+  const validAnchors = new Set(spreads.map((s) => s.anchor));
+  const safeAnchor = (target: string | null): string | null =>
+    target && validAnchors.has(target) ? target : null;
+
+  for (const spread of spreads) {
+    if (spread.kind === "yearly_overview") {
+      for (const m of spread.months) {
+        m.target_anchor = safeAnchor(m.target_anchor);
+      }
+    } else if (spread.kind === "monthly_tracker" || spread.kind === "monthly_calendar") {
+      spread.first_week_anchor = safeAnchor(spread.first_week_anchor);
+      if (spread.kind === "monthly_calendar") {
+        spread.calendar.target_anchor = safeAnchor(spread.calendar.target_anchor);
+      }
+    } else if (spread.kind === "weekly_hobonichi") {
+      spread.month_anchor = safeAnchor(spread.month_anchor);
+      if (spread.mini_calendar) {
+        spread.mini_calendar.target_anchor = safeAnchor(spread.mini_calendar.target_anchor);
+      }
+    }
+  }
+
   return {
     meta: {
       year: config.calendar.year,
       start_date: startIso,
       end_date: endIso,
       week_start: config.calendar.week_start,
-      total_spreads: spreads.length,
     },
     paper: config.paper,
     grid: config.grid,
     theme: config.theme,
     goodnotes: config.goodnotes,
     nav: {
-      yearly_anchor: yearlyAnchor,
-      months: navMonths,
+      yearly_anchor: safeAnchor(yearlyAnchor),
     },
     spreads,
   };

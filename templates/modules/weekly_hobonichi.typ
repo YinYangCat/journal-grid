@@ -157,7 +157,7 @@
             box(width: avail.width, height: tracker-h, {
               grid(
                 columns: (1fr, ..(4.6mm,) * 7),
-                rows: (row-h,),
+                rows: (row-h,) * (rp.mini_habits.len() + 1),
                 align: center + horizon,
                 stroke: 0.3pt + th.grid,
                 align(left, pad(left: 2pt, text(size: 5.5pt, weight: "semibold", fill: th.muted)[HABIT])),
