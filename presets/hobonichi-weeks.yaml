@@ -296,6 +296,18 @@ pages:
               table:
                 fill: month_calendar
                 half: left
+            - height: 5mm
+              margin:
+                top: 2.5mm
+              text: "MONTHLY NOTES"
+              x_align: 0
+              y_align: 0.9
+              font_size: 5.8
+              text_style: bold
+              text_color: muted
+            - height: 32mm
+              pattern: dot
+              border: thin
         right:
           rows:
             - height: 9mm
