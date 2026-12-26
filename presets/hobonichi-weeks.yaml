@@ -34,20 +34,48 @@ pages:
   - name: Cover
     page:
       texts:
-        - { text: "{{year}}", x_align: 0, y_align: 0.30, font_size: 32, text_style: bold, text_color: accent }
-        - { text: "Weekly Journal", x_align: 0, y_align: 0.43, font_size: 16, text_style: bold, text_color: ink }
-        - { text: "Custom Hobonichi Weeks · Universal Tabular Edition", x_align: 0, y_align: 0.49, font_size: 8, text_color: muted }
+        - text: "{{year}}"
+          x_align: 0
+          y_align: 0.30
+          font_size: 32
+          text_style: bold
+          text_color: accent
+        - text: "Weekly Journal"
+          x_align: 0
+          y_align: 0.43
+          font_size: 16
+          text_style: bold
+          text_color: ink
+        - text: "Custom Hobonichi Weeks · Universal Tabular Edition"
+          x_align: 0
+          y_align: 0.49
+          font_size: 8
+          text_color: muted
 
   - name: "{{year}} Overview"
     page:
       rows:
         - height: 9mm
-          border: { bottom: thin }
+          border:
+            bottom: thin
           texts:
-            - { text: "{{year}} Overview", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-            - { text: "Tap a month", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6.5, text_color: muted }
+            - text: "{{year}} Overview"
+              x_align: 0
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 9.5
+              text_style: bold
+            - text: "Tap a month"
+              x_align: 1
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6.5
+              text_color: muted
         - height: 1fr
-          margin: { top: 3mm }
+          margin:
+            top: 3mm
           table:
             preset: yearly_overview
             columns: 3
@@ -58,18 +86,41 @@ pages:
         left:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_name}} {{year}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-                - { text: "Overview", x_align: 0.78, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: muted, link_to: overview }
-                - { text: "Weeks →", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: accent, link_to: weeks }
+                - text: "{{month_name}} {{year}}"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                - text: "Overview"
+                  x_align: 0.78
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_color: muted
+                  link_to: overview
+                - text: "Weeks →"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_color: accent
+                  link_to: weeks
             - height: 1fr
-              margin: { top: 3mm }
+              margin:
+                top: 3mm
               table:
                 rows: days_of_month
                 columns:
                   Good Habits:
-                    border: { right: thick }
+                    border:
+                      right: thick
                     label: vertical
                     columns:
                       Sleep:
@@ -77,18 +128,22 @@ pages:
                         label: horizontal
                         # Ergogen-style single-cell override example:
                         # rows:
-                        #   "1": { bg_color: "#FDE2D8", text: "8.5", text_style: bold }
-                      Ran: {}
-                      Read: {}
-                      Journal: {}
-                      Stretch: {}
+                        #   "1":
+                        #     bg_color: "#FDE2D8"
+                        #     text: "8.5"
+                        #     text_style: bold
+                      Ran:
+                      Read:
+                      Journal:
+                      Stretch:
                   Bad Habits:
-                    border: { right: thick }
+                    border:
+                      right: thick
                     label: vertical
                     columns:
-                      Nicotine: {}
-                      Alcohol: {}
-                      Porn: {}
+                      Nicotine:
+                      Alcohol:
+                      Porn:
                   Money:
                     columns:
                       Spent:
@@ -97,12 +152,26 @@ pages:
         right:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_name}} Focus", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-                - { text: "Monthly Tracker", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6.5, text_color: muted }
+                - text: "{{month_name}} Focus"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                - text: "Monthly Tracker"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6.5
+                  text_color: muted
             - height: 5mm
-              margin: { top: 3mm }
+              margin:
+                top: 3mm
               text: "TOP PRIORITIES"
               x_align: 0
               y_align: 0.9
@@ -113,14 +182,16 @@ pages:
               table:
                 rows: 4
                 columns: 1
-                border: { bottom: thin }
+                border:
+                  bottom: thin
                 text: "☐"
                 x_align: 0
                 y_align: 0.5
                 font_size: 7.5
                 text_color: muted
             - height: 5mm
-              margin: { top: 3mm }
+              margin:
+                top: 3mm
               text: "NOTES & REFLECTION"
               x_align: 0
               y_align: 0.9
@@ -135,28 +206,52 @@ pages:
         left:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_name}} {{year}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
+                - text: "{{month_name}} {{year}}"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
             - height: 1fr
-              margin: { top: 2.5mm }
+              margin:
+                top: 2.5mm
               table:
                 preset: month_calendar
                 half: left
         right:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "Monthly Calendar", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-                - { text: "Weeks →", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: accent, link_to: weeks }
+                - text: "Monthly Calendar"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                - text: "Weeks →"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_color: accent
+                  link_to: weeks
             - height: 1fr
-              margin: { top: 2.5mm }
+              margin:
+                top: 2.5mm
               table:
                 preset: month_calendar
                 half: right
             - height: 5mm
-              margin: { top: 2.5mm }
+              margin:
+                top: 2.5mm
               text: "MONTHLY NOTES"
               x_align: 0
               y_align: 0.9
@@ -172,23 +267,55 @@ pages:
         left:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_short}} {{year}} · {{week_range}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold, link_to: month }
-                - { text: "W{{iso_week}}", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_style: bold, text_color: muted, bg_color: "#F7F5F0" }
+                - text: "{{month_short}} {{year}} · {{week_range}}"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                  link_to: month
+                - text: "W{{iso_week}}"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_style: bold
+                  text_color: muted
+                  bg_color: "#F7F5F0"
             - height: 1fr
-              margin: { top: 2mm }
+              margin:
+                top: 2mm
               table:
                 preset: week_days
         right:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "Notes & Tasks", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-                - { text: "Overview", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: muted, link_to: overview }
+                - text: "Notes & Tasks"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                - text: "Overview"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_color: muted
+                  link_to: overview
             - height: 1fr
-              margin: { top: 2mm }
+              margin:
+                top: 2mm
               pattern: square
               border: thin
               children:
@@ -206,12 +333,33 @@ pages:
     page:
       rows:
         - height: 9mm
-          border: { bottom: thin }
+          border:
+            bottom: thin
           texts:
-            - { text: "Notes", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-            - { text: "{{page_index}} / {{page_total}}", x_align: 0.78, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6.5, text_color: muted }
-            - { text: "Overview", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: muted, link_to: overview }
+            - text: "Notes"
+              x_align: 0
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 9.5
+              text_style: bold
+            - text: "{{page_index}} / {{page_total}}"
+              x_align: 0.78
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6.5
+              text_color: muted
+            - text: "Overview"
+              x_align: 1
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6
+              text_color: muted
+              link_to: overview
         - height: 1fr
-          margin: { top: 2.5mm }
+          margin:
+            top: 2.5mm
           pattern: square
           border: thin

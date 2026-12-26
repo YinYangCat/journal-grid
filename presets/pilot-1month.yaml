@@ -28,9 +28,23 @@ pages:
   - name: Cover
     page:
       texts:
-        - { text: "{{year}}", x_align: 0, y_align: 0.30, font_size: 32, text_style: bold, text_color: accent }
-        - { text: "Weekly Journal", x_align: 0, y_align: 0.43, font_size: 16, text_style: bold, text_color: ink }
-        - { text: "1-Month Pilot · Universal Tabular", x_align: 0, y_align: 0.49, font_size: 8.5, text_color: muted }
+        - text: "{{year}}"
+          x_align: 0
+          y_align: 0.30
+          font_size: 32
+          text_style: bold
+          text_color: accent
+        - text: "Weekly Journal"
+          x_align: 0
+          y_align: 0.43
+          font_size: 16
+          text_style: bold
+          text_color: ink
+        - text: "1-Month Pilot · Universal Tabular"
+          x_align: 0
+          y_align: 0.49
+          font_size: 8.5
+          text_color: muted
 
   - repeat: monthly
     items:
@@ -38,39 +52,69 @@ pages:
         left:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_name}} {{year}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
-                - { text: "Weeks →", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: accent, link_to: weeks }
+                - text: "{{month_name}} {{year}}"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                - text: "Weeks →"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_color: accent
+                  link_to: weeks
             - height: 1fr
-              margin: { top: 3mm }
+              margin:
+                top: 3mm
               table:
                 rows: days_of_month
                 columns:
                   Good Habits:
-                    border: { right: thick }
+                    border:
+                      right: thick
                     label: vertical
                     columns:
                       Sleep:
                         width: 2
                         label: horizontal
                         rows:
-                          "1": { bg_color: "#FDE2D8", text: "8.5", x_align: 0.5, y_align: 0.5, font_size: 5.5, text_style: bold }
-                      Exercise: {}
-                      Read: {}
+                          "1":
+                            bg_color: "#FDE2D8"
+                            text: "8.5"
+                            x_align: 0.5
+                            y_align: 0.5
+                            font_size: 5.5
+                            text_style: bold
+                      Exercise:
+                      Read:
                   Bad Habits:
                     label: vertical
                     columns:
-                      Late Night: {}
-                      Scroll: {}
+                      Late Night:
+                      Scroll:
         right:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_name}} Focus", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
+                - text: "{{month_name}} Focus"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
             - height: 1fr
-              margin: { top: 3mm }
+              margin:
+                top: 3mm
               pattern: square
               border: thin
 
@@ -79,22 +123,47 @@ pages:
         left:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "{{month_short}} {{year}} · {{week_range}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold, link_to: month }
-                - { text: "W{{iso_week}}", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_style: bold, text_color: muted, bg_color: "#F7F5F0" }
+                - text: "{{month_short}} {{year}} · {{week_range}}"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
+                  link_to: month
+                - text: "W{{iso_week}}"
+                  x_align: 1
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 6
+                  text_style: bold
+                  text_color: muted
+                  bg_color: "#F7F5F0"
             - height: 1fr
-              margin: { top: 2mm }
+              margin:
+                top: 2mm
               table:
                 preset: week_days
         right:
           rows:
             - height: 9mm
-              border: { bottom: thin }
+              border:
+                bottom: thin
               texts:
-                - { text: "Notes & Tasks", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }
+                - text: "Notes & Tasks"
+                  x_align: 0
+                  y_align: 1
+                  margin:
+                    bottom: 1.5pt
+                  font_size: 9.5
+                  text_style: bold
             - height: 1fr
-              margin: { top: 2mm }
+              margin:
+                top: 2mm
               pattern: square
               border: thin
               children:
