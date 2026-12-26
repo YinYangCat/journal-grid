@@ -171,7 +171,7 @@ pages:
               border: thin
 
       - repeat: weekly
-        name: "W{{iso_week}} ({{week_range}})"
+        name: "W{{week_num}} ({{week_range}})"
         left:
           rows:
             - height: 9mm
@@ -186,7 +186,7 @@ pages:
                   font_size: 9.5
                   text_style: bold
                   link_to: month
-                - text: "W{{iso_week}}"
+                - text: "W{{week_num}}"
                   x_align: 1
                   y_align: 1
                   margin:

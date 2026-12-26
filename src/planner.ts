@@ -149,6 +149,8 @@ export interface PlannedDay {
 export interface PlannedWeek {
   iso_week: number;
   iso_year: number;
+  week_num: number; // 1..53 calendar-year week (resets every Jan 1 — works cleanly for multi-year journals)
+  week_of_month: number; // 1..5 within the week's assigned month
   start_iso: string;
   end_iso: string;
   range_label: string;
@@ -347,6 +349,10 @@ function buildWeeksForRange(
     const { week: isoWeek, year: isoYear } = isoWeekNumber(thursday);
     const first = days[0]!;
     const last = days[6]!;
+    const anchorDay = days.find((d) => d.in_range) ?? first;
+    const jan1 = new Date(Date.UTC(anchorDay.year, 0, 1));
+    const firstWeekStart = startOfWeek(jan1, config.calendar.week_start);
+    const weekNum = Math.floor((cursor.getTime() - firstWeekStart.getTime()) / (7 * 86400000)) + 1;
     const rangeLabel =
       first.month === last.month
         ? `${first.month_short} ${first.day} – ${last.day}`
@@ -355,6 +361,8 @@ function buildWeeksForRange(
     weeks.push({
       iso_week: isoWeek,
       iso_year: isoYear,
+      week_num: Math.max(1, weekNum),
+      week_of_month: 1,
       start_iso: first.iso,
       end_iso: last.iso,
       range_label: rangeLabel,
@@ -376,6 +384,7 @@ function assignWeeksToMonths(
     const anchorDay = inRangeDays[0] ?? wk.days[0]!;
     const key = monthKey(anchorDay.year, anchorDay.month);
     const list = grouped.get(key) ?? [];
+    wk.week_of_month = list.length + 1;
     list.push(wk);
     grouped.set(key, list);
   }
@@ -409,6 +418,10 @@ function expandTokens(template: string, ctx: BuildContext): string {
         return ctx.week?.range_label ?? "";
       case "iso_week":
         return ctx.week ? String(ctx.week.iso_week).padStart(2, "0") : "";
+      case "week_num":
+        return ctx.week ? String(ctx.week.week_num).padStart(2, "0") : "";
+      case "week_of_month":
+        return ctx.week ? String(ctx.week.week_of_month) : "";
       case "day":
         return ctx.day ? String(ctx.day.day) : "";
       case "weekday":

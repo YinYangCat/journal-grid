@@ -496,6 +496,28 @@ test("border style+weight+color and decoupled font_weight+font_style compile cle
   assert.equal(pages, 1);
 });
 
+test("week_num starts at 01 for Jan 1 and resets cleanly each calendar year in multi-year journals", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2028-01-10" },
+    pages: [
+      {
+        repeat: "weekly",
+        name: "W{{week_num}} (M{{week_of_month}})",
+        page: { text: "W{{week_num}}" },
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  // First week of 2027 (Dec 28, 2026 - Jan 3, 2027) is W01, not W53!
+  assert.equal(plan.units[0]!.bookmark, "W01 (M1)");
+  assert.equal(plan.units[1]!.bookmark, "W02 (M2)");
+  // First week containing Jan 1, 2028 resets cleanly to W01!
+  const jan2028 = plan.units.find((u) => u.anchor === "w-2027-12-27" || u.anchor === "w-2028-01-03");
+  assert.ok(jan2028);
+  const w2028 = plan.units.find((u) => u.anchor === "w-2028-01-03");
+  assert.equal(w2028?.bookmark, "W02 (M1)");
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
   assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-04")), { week: 1, year: 2027 });

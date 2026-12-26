@@ -439,6 +439,8 @@ export const ALLOWED_TOKENS: Record<PageScope, Set<string>> = {
     "month_short",
     "week_range",
     "iso_week",
+    "week_num",
+    "week_of_month",
     "day",
     "weekday",
     "weekday_upper",
@@ -1350,7 +1352,7 @@ export function defaultPages(): PageEntryConfig[] {
         },
         {
           repeat: "weekly",
-          name: "W{{iso_week}} ({{week_range}})",
+          name: "W{{week_num}} ({{week_range}})",
           left: {
             rows: [
               {
@@ -1358,7 +1360,7 @@ export function defaultPages(): PageEntryConfig[] {
                 border: { bottom: "thin" },
                 texts: [
                   { text: "{{month_short}} {{year}} · {{week_range}}", x_align: 0, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 9.5, text_style: "bold", link_to: "month" },
-                  { text: "W{{iso_week}}", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_style: "bold", text_color: "muted", bg_color: "#F7F5F0" },
+                  { text: "W{{week_num}}", x_align: 1, y_align: 1, margin: { bottom: "1.5pt" }, font_size: 6, text_style: "bold", text_color: "muted", bg_color: "#F7F5F0" },
                 ],
               },
               {
