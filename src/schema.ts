@@ -6,7 +6,6 @@ export type GridStyle = "square" | "dot" | "lined" | "blank";
 export type PageScope = "any" | "monthly" | "weekly";
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type BorderStyle = "none" | "thin" | "thick" | "dotted";
-export type ColumnFill = "day_labels" | "day_stack" | "day_events";
 export type TableFill =
   | "months"
   | "calendar_legend"
@@ -133,6 +132,7 @@ export interface TextItemConfig {
   rotate?: number; // degrees
   bg_color?: string; // pill background hex
   dot_color?: string; // leading circular color blob hex (e.g. calendar legend)
+  badge?: boolean; // when true on a calendar day row, renders .ics circular pie badge behind text
   link_to?: string; // "overview" | "month" | "weeks" | custom anchor
   opacity?: number; // [0, 1]
 }
@@ -203,7 +203,6 @@ export type TableRowsConfig =
 export interface TableColumnObjectConfig {
   name?: string;
   width?: number | string; // number (fr weight) or "12mm" / "2fr"
-  fill?: ColumnFill; // e.g. "day_labels" for calendar day rows
   border?: BorderConfig;
   bg_color?: string;
   pattern?: GridStyle;
@@ -216,8 +215,11 @@ export interface TableColumnObjectConfig {
   font_size?: number;
   rotate?: number;
   text?: string;
+  texts?: TextItemConfig[];
   shape?: ShapeItemConfig;
+  shapes?: ShapeItemConfig[];
   table?: TableConfig; // optional nested table inside every cell of this column
+  children?: CellChildConfig[];
   columns?: TableColumnsConfig; // recursive nested column groups
   rows?: Record<string, CellConfig>; // Ergogen-style column -> row cell overrides!
 }
@@ -387,6 +389,10 @@ export const ALLOWED_TOKENS: Record<PageScope, Set<string>> = {
     "page_total",
     "month_name",
     "month_short",
+    "day",
+    "weekday",
+    "weekday_upper",
+    "events",
   ]),
   weekly: new Set([
     "year",
@@ -397,6 +403,10 @@ export const ALLOWED_TOKENS: Record<PageScope, Set<string>> = {
     "month_short",
     "week_range",
     "iso_week",
+    "day",
+    "weekday",
+    "weekday_upper",
+    "events",
   ]),
 };
 
@@ -414,11 +424,6 @@ const VALID_FILLS = new Set<TableFill>([
   "calendar_legend",
   "mini_calendar",
   "month_calendar",
-]);
-const VALID_COLUMN_FILLS = new Set<ColumnFill>([
-  "day_labels",
-  "day_stack",
-  "day_events",
 ]);
 const THEME_COLOR_KEYS = new Set<keyof ThemeConfig>([
   "ink",
@@ -696,9 +701,6 @@ function validateColumns(
   const validateColObj = (c: TableColumnObjectConfig, p: string): void => {
     if (c.name !== undefined) validateTokens(c.name, scope, `${p}.name`);
     if (c.width !== undefined) parseTrack(c.width, `${p}.width`);
-    if (c.fill !== undefined && !VALID_COLUMN_FILLS.has(c.fill)) {
-      throw new Error(`${p}.fill ("${String(c.fill)}") must be one of: ${[...VALID_COLUMN_FILLS].join(", ")}.`);
-    }
     if (c.border !== undefined) resolveBorderConfig(c.border, `${p}.border`);
     if (c.bg_color !== undefined) resolveColor(c.bg_color, theme, `${p}.bg_color`);
     if (c.pattern !== undefined && !VALID_GRID_STYLES.has(c.pattern)) {
@@ -714,8 +716,33 @@ function validateColumns(
     if (c.font_size !== undefined && (typeof c.font_size !== "number" || c.font_size <= 0)) {
       throw new Error(`${p}.font_size must be positive.`);
     }
+    if (c.text !== undefined) validateTokens(c.text, scope, `${p}.text`);
+    if (c.texts !== undefined) {
+      if (!Array.isArray(c.texts)) throw new Error(`${p}.texts must be an array.`);
+      c.texts.forEach((t, i) => validateTextItem(t, scope, theme, `${p}.texts[${i}]`));
+    }
+    if (c.shape !== undefined) validateShapeItem(c.shape, theme, `${p}.shape`);
+    if (c.shapes !== undefined) {
+      if (!Array.isArray(c.shapes)) throw new Error(`${p}.shapes must be an array.`);
+      c.shapes.forEach((s, i) => validateShapeItem(s, theme, `${p}.shapes[${i}]`));
+    }
     if (c.table !== undefined) {
       validateTable(c.table, scope, theme, `${p}.table`, depth + 1);
+    }
+    if (c.children !== undefined) {
+      if (!Array.isArray(c.children)) throw new Error(`${p}.children must be an array.`);
+      c.children.forEach((ch, i) => {
+        if (typeof ch !== "object" || ch === null) {
+          throw new Error(`${p}.children[${i}] must be a text item, { shape: ... }, or { table: ... }.`);
+        }
+        if ("table" in ch && ch.table !== undefined) {
+          validateTable(ch.table, scope, theme, `${p}.children[${i}].table`, depth + 1);
+        } else if ("shape" in ch && ch.shape !== undefined) {
+          validateShapeItem(ch.shape, theme, `${p}.children[${i}].shape`);
+        } else {
+          validateTextItem(ch as TextItemConfig, scope, theme, `${p}.children[${i}]`);
+        }
+      });
     }
     if (c.columns !== undefined) {
       validateColumns(c.columns, scope, theme, `${p}.columns`, depth + 1);
@@ -1094,7 +1121,9 @@ export function defaultPages(): PageEntryConfig[] {
                   columns: {
                     day: {
                       width: "11mm",
-                      fill: "day_labels",
+                      text: "{{day}} {{weekday}}",
+                      font_size: 5.6,
+                      text_style: "bold",
                       border: { left: "none" },
                       rows: {
                         group_header: { border: { bottom: "none" } },
@@ -1197,17 +1226,44 @@ export function defaultPages(): PageEntryConfig[] {
                   columns: {
                     date: {
                       width: "11.5mm",
-                      fill: "day_stack",
                       border: { left: "none", right: "thin", bottom: "thin" },
+                      texts: [
+                        {
+                          text: "{{day}}",
+                          badge: true,
+                          x_align: 0,
+                          y_align: 0,
+                          margin: { top: "0.8mm", left: "0.6mm" },
+                          font_size: 9.5,
+                          text_style: "bold",
+                        },
+                        {
+                          text: "{{weekday_upper}}",
+                          x_align: 0,
+                          y_align: 0.55,
+                          margin: { left: "0.6mm" },
+                          font_size: 5.5,
+                        },
+                      ],
                     },
                     notes: {
                       width: "1fr",
-                      fill: "day_events",
                       border: { left: "none", bottom: "thin" },
-                      table: {
-                        margin: { left: "1.5mm", right: "0.5mm" },
-                        rows: [{ border: { bottom: "dotted" } }, {}],
-                      },
+                      children: [
+                        {
+                          table: {
+                            margin: { left: "1.5mm", right: "0.5mm" },
+                            rows: [{ border: { bottom: "dotted" } }, {}],
+                          },
+                        },
+                        {
+                          text: "{{events}}",
+                          x_align: 1,
+                          y_align: 0,
+                          margin: { top: "0.7mm", right: "0.7mm" },
+                          font_size: 5,
+                        },
+                      ],
                     },
                   },
                 },

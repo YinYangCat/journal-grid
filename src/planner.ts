@@ -2,7 +2,6 @@ import {
   type BorderStyle,
   type CellChildConfig,
   type CellConfig,
-  type ColumnFill,
   type GridStyle,
   type JournalConfig,
   type PageEntryConfig,
@@ -173,6 +172,7 @@ interface BuildContext {
   eventMap: Map<string, PlannedEvent[]>;
   month?: { year: number; month: number };
   week?: PlannedWeek;
+  day?: PlannedDay;
   pageIndex?: number;
   pageTotal?: number;
 }
@@ -374,6 +374,14 @@ function expandTokens(template: string, ctx: BuildContext): string {
         return ctx.week?.range_label ?? "";
       case "iso_week":
         return ctx.week ? String(ctx.week.iso_week).padStart(2, "0") : "";
+      case "day":
+        return ctx.day ? String(ctx.day.day) : "";
+      case "weekday":
+        return ctx.day ? ctx.day.day_short : "";
+      case "weekday_upper":
+        return ctx.day ? ctx.day.day_short.toUpperCase() : "";
+      case "events":
+        return ctx.day ? ctx.day.events.map((e) => e.label).join(" · ") : "";
       default:
         return "";
     }
@@ -789,10 +797,9 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
 interface LeafCol {
   key: string;
   width: TrackSpec;
-  fill: ColumnFill | null;
   border: ResolvedBorder;
   style: StyleCtx;
-  table: TableConfig | null;
+  content: CellConfig; // column-level default content (text, texts, shape, shapes, table, children)
   rowOverrides: Record<string, CellConfig>;
 }
 
@@ -904,13 +911,20 @@ function flattenColumns(
         left: ownBorder?.left ?? inheritLeft ?? defaultColBorder.left,
         right: ownBorder?.right ?? inheritRight ?? defaultColBorder.right,
       };
+      const colContent: CellConfig = {};
+      if (node.cfg.text !== undefined) colContent.text = node.cfg.text;
+      if (node.cfg.texts !== undefined) colContent.texts = node.cfg.texts;
+      if (node.cfg.shape !== undefined) colContent.shape = node.cfg.shape;
+      if (node.cfg.shapes !== undefined) colContent.shapes = node.cfg.shapes;
+      if (node.cfg.table !== undefined) colContent.table = node.cfg.table;
+      if (node.cfg.children !== undefined) colContent.children = node.cfg.children;
+
       leaves.push({
         key: node.key,
         width: parseTrack(node.cfg.width, `column["${node.key}"].width`),
-        fill: node.cfg.fill ?? null,
         border: b,
         style,
-        table: node.cfg.table ?? null,
+        content: colContent,
         rowOverrides: node.cfg.rows ?? {},
       });
       return 1;
@@ -1102,28 +1116,77 @@ function buildShapeItem(
   };
 }
 
-function buildTextItem(
+function buildTextItems(
   raw: TextItemConfig,
   inherited: StyleCtx,
   ctx: BuildContext,
-): ResolvedTextItem {
+): ResolvedTextItem[] {
   const th = ctx.config.theme;
-  return {
-    kind: "text",
-    text: expandTokens(raw.text, ctx),
-    x_align: raw.x_align ?? inherited.x_align,
-    y_align: raw.y_align ?? inherited.y_align,
-    margin: raw.margin ? resolveMarginConfig(raw.margin, "text.margin") : inherited.margin,
-    text_color: resolveColor(raw.text_color, th, "text.text_color") ?? inherited.text_color,
-    text_style: raw.text_style ?? inherited.text_style,
-    font_size: raw.font_size ?? inherited.font_size,
-    rotate: raw.rotate ?? inherited.rotate,
-    bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? null,
-    dot_color: resolveColor(raw.dot_color, th, "text.dot_color") ?? null,
-    badge_colors: [],
-    link_anchor: resolveLinkTarget(raw.link_to, ctx),
-    opacity: raw.opacity ?? 1,
-  };
+  const trimmed = raw.text.trim();
+
+  // Special case: "{{events}}" expands into individual pastel .ics event pills positioned at your x_align / y_align!
+  if (trimmed === "{{events}}") {
+    if (!ctx.day || ctx.day.events.length === 0) return [];
+    const baseY = raw.y_align ?? inherited.y_align;
+    const step = baseY > 0.6 ? -0.36 : 0.36;
+    return ctx.day.events.slice(0, 2).map((ev, idx) => ({
+      kind: "text" as const,
+      text: ev.label,
+      x_align: raw.x_align ?? inherited.x_align,
+      y_align: Math.max(0, Math.min(1, baseY + idx * step)),
+      margin: raw.margin ? resolveMarginConfig(raw.margin, "text.margin") : inherited.margin,
+      text_color: resolveColor(raw.text_color, th, "text.text_color") ?? th.ink,
+      text_style: raw.text_style ?? inherited.text_style,
+      font_size: raw.font_size ?? inherited.font_size,
+      rotate: raw.rotate ?? inherited.rotate,
+      bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? ev.bg_color ?? th.weekend_tint,
+      dot_color: null,
+      badge_colors: [],
+      link_anchor: resolveLinkTarget(raw.link_to, ctx),
+      opacity: raw.opacity ?? 1,
+    }));
+  }
+
+  const expanded = expandTokens(raw.text, ctx);
+  // If the template used day tokens (e.g. "{{day}}") on a non-day row (like group_header), omit empty output!
+  if (expanded.trim() === "" && /\{\{(day|weekday|weekday_upper|events)\}\}/.test(raw.text)) {
+    return [];
+  }
+
+  const hasDayToken = /\{\{(day|weekday|weekday_upper)\}\}/.test(raw.text);
+  const autoDayColor =
+    hasDayToken && ctx.day && raw.text_color === undefined
+      ? raw.text.includes("{{day}}")
+        ? reservedDayColor(ctx.day, th)
+        : ctx.day.is_weekend
+          ? reservedDayColor(ctx.day, th)
+          : th.muted
+      : undefined;
+  const autoOpacity =
+    raw.opacity !== undefined
+      ? raw.opacity
+      : hasDayToken && ctx.day && !ctx.day.in_range
+        ? 0.45
+        : 1;
+
+  return [
+    {
+      kind: "text",
+      text: expanded,
+      x_align: raw.x_align ?? inherited.x_align,
+      y_align: raw.y_align ?? inherited.y_align,
+      margin: raw.margin ? resolveMarginConfig(raw.margin, "text.margin") : inherited.margin,
+      text_color: resolveColor(raw.text_color, th, "text.text_color") ?? autoDayColor ?? inherited.text_color,
+      text_style: raw.text_style ?? inherited.text_style,
+      font_size: raw.font_size ?? inherited.font_size,
+      rotate: raw.rotate ?? inherited.rotate,
+      bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? null,
+      dot_color: resolveColor(raw.dot_color, th, "text.dot_color") ?? null,
+      badge_colors: raw.badge && ctx.day ? ctx.day.badge_colors : [],
+      link_anchor: resolveLinkTarget(raw.link_to, ctx),
+      opacity: autoOpacity,
+    },
+  ];
 }
 
 function buildCellFromConfig(
@@ -1154,11 +1217,11 @@ function buildCellFromConfig(
   const children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable> = [];
 
   if (cfg.text !== undefined) {
-    children.push(makeText(expandTokens(cfg.text, ctx), style));
+    children.push(...buildTextItems({ text: cfg.text }, style, ctx));
   }
   if (cfg.texts) {
     for (const t of cfg.texts) {
-      children.push(buildTextItem(t, style, ctx));
+      children.push(...buildTextItems(t, style, ctx));
     }
   }
   if (cfg.shape) {
@@ -1199,7 +1262,7 @@ function buildCellFromConfig(
       } else if ("shape" in ch && ch.shape !== undefined) {
         children.push(buildShapeItem(ch.shape, style, ctx, side));
       } else {
-        children.push(buildTextItem(ch as TextItemConfig, style, ctx));
+        children.push(...buildTextItems(ch as TextItemConfig, style, ctx));
       }
     }
   }
@@ -1334,9 +1397,9 @@ function buildTable(
         x_align: nr.cfg.x_align,
         y_align: nr.cfg.y_align,
         margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : undefined,
-        text_color: resolveColor(nr.cfg.text_color, th, "row.text_color") ?? (leaf.fill === "day_labels" ? (nr.toneColor ?? undefined) : undefined),
-        text_style: nr.cfg.text_style ?? (leaf.fill === "day_labels" && nr.dayLabel ? "bold" : undefined),
-        font_size: nr.cfg.font_size ?? (leaf.fill === "day_labels" && nr.dayLabel ? 5.6 : undefined),
+        text_color: resolveColor(nr.cfg.text_color, th, "row.text_color"),
+        text_style: nr.cfg.text_style,
+        font_size: nr.cfg.font_size,
         rotate: nr.cfg.rotate,
         bg_color: mergedBg,
         pattern: nr.cfg.pattern,
@@ -1350,16 +1413,12 @@ function buildTable(
         right: leaf.border.right,
       };
 
-      const autoDayText =
-        leaf.fill === "day_labels" && nr.dayLabel !== null && colOverride?.text === undefined && colOverride?.texts === undefined
-          ? nr.dayLabel
-          : undefined;
+      const cellCtx: BuildContext = nr.day ? { ...ctx, day: nr.day } : ctx;
 
       const combinedOverride: CellConfig = {
         ...(tbl.text !== undefined ? { text: tbl.text } : {}),
         ...(tbl.shape !== undefined ? { shape: tbl.shape } : {}),
-        ...(leaf.table !== null ? { table: leaf.table } : {}),
-        ...(autoDayText !== undefined ? { text: autoDayText } : {}),
+        ...leaf.content,
         ...(nr.cfg.text !== undefined ? { text: nr.cfg.text } : {}),
         ...(nr.cfg.texts !== undefined ? { texts: nr.cfg.texts } : {}),
         ...(nr.cfg.shape !== undefined ? { shape: nr.cfg.shape } : {}),
@@ -1368,48 +1427,7 @@ function buildTable(
         ...(rowOverride ?? {}),
       };
 
-      const cell = buildCellFromConfig(combinedOverride, mergedStyle, mergedBorder, ctx, side);
-
-      // Column fillers for weekly / daily rows: day_stack & day_events
-      if (leaf.fill === "day_stack" && nr.day && colOverride?.text === undefined && colOverride?.texts === undefined) {
-        const d = nr.day;
-        const clr = reservedDayColor(d, th);
-        const opacity = d.in_range ? 1 : 0.45;
-        cell.children.push(
-          makeText(String(d.day), mergedStyle, {
-            x_align: mergedStyle.x_align,
-            y_align: 0,
-            margin: { top: 0.8, right: 0.5, bottom: 0, left: 0.6 },
-            font_size: d.badge_colors.length > 0 ? 9 : 10,
-            text_style: "bold",
-            text_color: clr,
-            badge_colors: d.badge_colors,
-            opacity,
-          }),
-          makeText(d.day_short.toUpperCase(), mergedStyle, {
-            x_align: mergedStyle.x_align,
-            y_align: 0.55,
-            margin: { top: 0, right: 0.5, bottom: 0, left: 0.6 },
-            font_size: 5.5,
-            text_color: d.is_weekend ? clr : th.muted,
-            opacity,
-          }),
-        );
-      } else if (leaf.fill === "day_events" && nr.day && nr.day.events.length > 0) {
-        nr.day.events.slice(0, 2).forEach((ev, idx) => {
-          cell.children.push(
-            makeText(ev.label, mergedStyle, {
-              x_align: leaf.style.x_align === 0 ? 1 : leaf.style.x_align,
-              y_align: idx === 0 ? 0 : 0.38,
-              margin: { top: 0.7, right: 0.7, bottom: 0.4, left: 0.7 },
-              font_size: 5,
-              text_color: th.ink,
-              bg_color: ev.bg_color ?? th.weekend_tint,
-            }),
-          );
-        });
-      }
-
+      const cell = buildCellFromConfig(combinedOverride, mergedStyle, mergedBorder, cellCtx, side);
       rowCells.push(cell);
       c++;
     }

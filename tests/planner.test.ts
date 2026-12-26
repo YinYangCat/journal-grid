@@ -135,7 +135,9 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
             columns: {
               day: {
                 width: "11mm",
-                fill: "day_labels",
+                text: "{{day}} {{weekday}}",
+                font_size: 5.6,
+                text_style: "bold",
                 border: { left: "none" },
                 rows: {
                   group_header: { border: { bottom: "none" } },
@@ -238,12 +240,21 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
               table: {
                 rows: "days_of_week",
                 columns: {
-                  date: { width: "11.5mm", fill: "day_stack", border: { left: "none", right: "thin", bottom: "thin" } },
+                  date: {
+                    width: "11.5mm",
+                    border: { left: "none", right: "thin", bottom: "thin" },
+                    texts: [
+                      { text: "{{day}}", badge: true, x_align: 0, y_align: 0, font_size: 9.5, text_style: "bold" },
+                      { text: "{{weekday_upper}}", x_align: 0, y_align: 0.55, font_size: 5.5 },
+                    ],
+                  },
                   notes: {
                     width: "1fr",
-                    fill: "day_events",
                     border: { left: "none", bottom: "thin" },
-                    table: { rows: [{ border: { bottom: "dotted" } }, {}] },
+                    children: [
+                      { table: { rows: [{ border: { bottom: "dotted" } }, {}] } },
+                      { text: "{{events}}", x_align: 1, y_align: 0, font_size: 5 },
+                    ],
                   },
                 },
               },
@@ -351,8 +362,17 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
               table: {
                 rows: "days_of_week",
                 columns: {
-                  date: { width: "11.5mm", fill: "day_stack" },
-                  notes: { width: "1fr", fill: "day_events" },
+                  date: {
+                    width: "11.5mm",
+                    texts: [
+                      { text: "{{day}}", badge: true, x_align: 0, y_align: 0, font_size: 9.5, text_style: "bold" },
+                      { text: "{{weekday_upper}}", x_align: 0, y_align: 0.55, font_size: 5.5 },
+                    ],
+                  },
+                  notes: {
+                    width: "1fr",
+                    texts: [{ text: "{{events}}", x_align: 1, y_align: 0, font_size: 5 }],
+                  },
                 },
               },
             },

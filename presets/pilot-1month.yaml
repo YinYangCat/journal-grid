@@ -95,7 +95,9 @@ pages:
                 columns:
                   day:
                     width: 11mm
-                    fill: day_labels
+                    text: "{{day}} {{weekday}}"
+                    font_size: 5.6
+                    text_style: bold
                     border:
                       left: none
                     rows:
@@ -201,25 +203,47 @@ pages:
                 columns:
                   date:
                     width: 11.5mm
-                    fill: day_stack
                     border:
                       left: none
                       right: thin
                       bottom: thin
+                    texts:
+                      - text: "{{day}}"
+                        badge: true
+                        x_align: 0
+                        y_align: 0
+                        margin:
+                          top: 0.8mm
+                          left: 0.6mm
+                        font_size: 9.5
+                        text_style: bold
+                      - text: "{{weekday_upper}}"
+                        x_align: 0
+                        y_align: 0.55
+                        margin:
+                          left: 0.6mm
+                        font_size: 5.5
                   notes:
                     width: 1fr
-                    fill: day_events
                     border:
                       left: none
                       bottom: thin
-                    table:
-                      margin:
-                        left: 1.5mm
-                        right: 0.5mm
-                      rows:
-                        - border:
-                            bottom: dotted
-                        - {}
+                    children:
+                      - table:
+                          margin:
+                            left: 1.5mm
+                            right: 0.5mm
+                          rows:
+                            - border:
+                                bottom: dotted
+                            - {}
+                      - text: "{{events}}"
+                        x_align: 1
+                        y_align: 0
+                        margin:
+                          top: 0.7mm
+                          right: 0.7mm
+                        font_size: 5
         right:
           rows:
             - height: 9mm
