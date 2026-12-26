@@ -619,6 +619,12 @@ test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portra
     [8, 9],
   ]);
 
+  // Front is flush top-left (x=0, y=0); Back mirrors X to sheetW - folioW (22mm) for exact duplex registration!
+  assert.equal(imp.sheets[0]!.slots[0]!.x_mm, 0);
+  assert.equal(imp.sheets[0]!.slots[0]!.y_mm, 0);
+  assert.equal(imp.sheets[1]!.slots[0]!.x_mm, 210 - 188);
+  assert.equal(imp.sheets[1]!.slots[0]!.y_mm, 0);
+
   const pdfPages = compilePlanToPdf(imposed, "impose-signatures-a4");
   assert.equal(pdfPages, 8);
 });
@@ -662,15 +668,19 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
     crop_marks: true,
   });
   assert.equal(loose.imposition!.sheets.length, 2);
-  // Front: [1, 3], Back (mirrored columns): [2 at right, 4 at left] -> slot order [1,3] & [2(right), 4(left)]
+  // With gap=0, 3x 94mm pages (282mm) fit on A4 Landscape (297x210mm) = 6 pages per sheet!
+  // Front: [P1 at x=0, P3 at x=94]; Back (mirrored on 297mm): [P2 at x=297-94=203, P4 at x=297-188=109]
   const frontSlots = loose.imposition!.sheets[0]!.slots;
   const backSlots = loose.imposition!.sheets[1]!.slots;
+  assert.equal(loose.imposition!.sheet_width_mm, 297);
   assert.equal(frontSlots[0]!.page_num, 1);
+  assert.equal(frontSlots[0]!.x_mm, 0);
   assert.equal(frontSlots[1]!.page_num, 3);
+  assert.equal(frontSlots[1]!.x_mm, 94);
   assert.equal(backSlots[0]!.page_num, 2);
-  assert.equal(backSlots[0]!.x_mm, frontSlots[1]!.x_mm); // P2 sits behind P1 when flipped!
+  assert.equal(backSlots[0]!.x_mm, 297 - 94); // P2 aligns directly behind P1 when flipped!
   assert.equal(backSlots[1]!.page_num, 4);
-  assert.equal(backSlots[1]!.x_mm, frontSlots[0]!.x_mm); // P4 sits behind P3 when flipped!
+  assert.equal(backSlots[1]!.x_mm, 297 - 188); // P4 aligns directly behind P3 when flipped!
 
   const pdfPages = compilePlanToPdf(loose, "impose-loose-a4");
   assert.equal(pdfPages, 2);

@@ -139,10 +139,17 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
     const folioH = ph;
     const sheetSpec = chooseSheetOrientation(folioW, folioH, opts.sheet);
 
-    const originX = (sheetSpec.width_mm - folioW) / 2;
-    const originY = (sheetSpec.height_mm - folioH) / 2;
-    const foldX = originX + pw;
-    const cropBox = { x_mm: originX, y_mm: originY, width_mm: folioW, height_mm: folioH };
+    // Top-left aligned on Front (x = 0, y = 0) so only 2 straight cuts are needed
+    // (bottom + right) and the leftover bottom strip stays intact for reuse!
+    // On Back (duplex long-edge/short-edge flip around vertical axis), mirror X to `sheetW - folioW`
+    // so front & back register to 0.0mm.
+    const frontOriginX = 0;
+    const backOriginX = sheetSpec.width_mm - folioW;
+    const originY = 0;
+    const frontFoldX = frontOriginX + pw;
+    const backFoldX = backOriginX + pw;
+    const frontCropBox = { x_mm: frontOriginX, y_mm: originY, width_mm: folioW, height_mm: folioH };
+    const backCropBox = { x_mm: backOriginX, y_mm: originY, width_mm: folioW, height_mm: folioH };
 
     const totalPages = pages.length;
     const sheetsPerSig =
@@ -178,21 +185,21 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
 
         sheets.push({
           sheet_label: `${sigTag}Sheet ${i + 1}/${actualSheets} Front (${fmtP(frontLeft)} | ${fmtP(frontRight)})`,
-          fold_x_mm: foldX,
-          crop_box: cropBox,
+          fold_x_mm: frontFoldX,
+          crop_box: frontCropBox,
           slots: [
-            { x_mm: originX, y_mm: originY, width_mm: pw, height_mm: ph, page_num: frontLeft.pageNum, page: frontLeft.cell },
-            { x_mm: originX + pw, y_mm: originY, width_mm: pw, height_mm: ph, page_num: frontRight.pageNum, page: frontRight.cell },
+            { x_mm: frontOriginX, y_mm: originY, width_mm: pw, height_mm: ph, page_num: frontLeft.pageNum, page: frontLeft.cell },
+            { x_mm: frontOriginX + pw, y_mm: originY, width_mm: pw, height_mm: ph, page_num: frontRight.pageNum, page: frontRight.cell },
           ],
         });
 
         sheets.push({
           sheet_label: `${sigTag}Sheet ${i + 1}/${actualSheets} Back (${fmtP(backLeft)} | ${fmtP(backRight)})`,
-          fold_x_mm: foldX,
-          crop_box: cropBox,
+          fold_x_mm: backFoldX,
+          crop_box: backCropBox,
           slots: [
-            { x_mm: originX, y_mm: originY, width_mm: pw, height_mm: ph, page_num: backLeft.pageNum, page: backLeft.cell },
-            { x_mm: originX + pw, y_mm: originY, width_mm: pw, height_mm: ph, page_num: backRight.pageNum, page: backRight.cell },
+            { x_mm: backOriginX, y_mm: originY, width_mm: pw, height_mm: ph, page_num: backLeft.pageNum, page: backLeft.cell },
+            { x_mm: backOriginX + pw, y_mm: originY, width_mm: pw, height_mm: ph, page_num: backRight.pageNum, page: backRight.cell },
           ],
         });
       }
@@ -215,14 +222,14 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
     };
   }
 
-  // Mode: "loose-leaf" — packs N pages per sheet (e.g. 2x1 on A4) with duplex back-side column mirroring
+  // Mode: "loose-leaf" — top-left aligned N-up packing (zero wasted top/left trim; duplex back mirrors X)
   const pages = flattenLogicalPages(plan, false);
   const base = SHEET_DIMS_MM[opts.sheet];
-  const gapMm = 4;
+  const gapMm = 0;
 
   const packCount = (sw: number, sh: number): { cols: number; rows: number; total: number } => {
-    const cols = Math.max(0, Math.floor((sw - 12 + gapMm) / (pw + gapMm)));
-    const rows = Math.max(0, Math.floor((sh - 12 + gapMm) / (ph + gapMm)));
+    const cols = Math.max(0, Math.floor((sw + 0.01) / pw));
+    const rows = Math.max(0, Math.floor((sh + 0.01) / ph));
     return { cols, rows, total: cols * rows };
   };
 
@@ -241,8 +248,9 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
 
   const gridW = fit.cols * pw + (fit.cols - 1) * gapMm;
   const gridH = fit.rows * ph + (fit.rows - 1) * gapMm;
-  const originX = (sw - gridW) / 2;
-  const originY = (sh - gridH) / 2;
+  const frontOriginX = 0;
+  const backOriginX = sw - gridW;
+  const originY = 0;
 
   // Each physical duplex sheet carries 2 * fit.total pages (fit.total front + fit.total back, mirrored per column)
   const pagesPerDuplexSheet = fit.total * 2;
@@ -257,11 +265,10 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
     for (let r = 0; r < fit.rows; r++) {
       for (let c = 0; c < fit.cols; c++) {
         const slotIdx = r * fit.cols + c;
-        // Front holds odd-indexed pair slots (0, 2, 4...), Back holds their reverse sides (1, 3, 5...)
         const frontPage = pages[baseIdx + slotIdx * 2];
         const backPage = pages[baseIdx + slotIdx * 2 + 1];
 
-        const fx = originX + c * (pw + gapMm);
+        const fx = frontOriginX + c * (pw + gapMm);
         const fy = originY + r * (ph + gapMm);
         if (frontPage) {
           frontSlots.push({
@@ -273,9 +280,9 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
             page: frontPage.cell,
           });
         }
-        // Mirror column on back side for long-edge flip (portrait) or short-edge flip (landscape)
+        // Mirror column & originX on back side so front & back register to 0.0mm when flipped
         const mirrorC = fit.cols - 1 - c;
-        const bx = originX + mirrorC * (pw + gapMm);
+        const bx = backOriginX + mirrorC * (pw + gapMm);
         const by = fy;
         if (backPage) {
           backSlots.push({
@@ -293,14 +300,14 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
     sheets.push({
       sheet_label: `Sheet ${s + 1}/${physicalSheetCount} Front (Loose-leaf ${fit.cols}×${fit.rows})`,
       fold_x_mm: null,
-      crop_box: { x_mm: originX, y_mm: originY, width_mm: gridW, height_mm: gridH },
+      crop_box: { x_mm: frontOriginX, y_mm: originY, width_mm: gridW, height_mm: gridH },
       slots: frontSlots,
     });
     if (backSlots.length > 0) {
       sheets.push({
         sheet_label: `Sheet ${s + 1}/${physicalSheetCount} Back (Loose-leaf ${fit.cols}×${fit.rows})`,
         fold_x_mm: null,
-        crop_box: { x_mm: originX, y_mm: originY, width_mm: gridW, height_mm: gridH },
+        crop_box: { x_mm: backOriginX, y_mm: originY, width_mm: gridW, height_mm: gridH },
         slots: backSlots,
       });
     }

@@ -309,24 +309,46 @@
   }
 }
 
-// Renders corner trim crop marks outside a box so marks vanish cleanly when cut.
-#let draw-crop-marks(x, y, w, h, th) = {
+// Renders trim crop marks only on edges that sit inside the physical sheet (skipping flush 0mm paper edges).
+#let draw-crop-marks(x, y, w, h, sw, sh, th) = {
   let off = 1.5mm
-  let len = 4.5mm
+  let len = 5mm
   let st = 0.35pt + th.muted
+  let has-left = x > 0.5mm
+  let has-top = y > 0.5mm
+  let has-right = (x + w) < (sw - 0.5mm)
+  let has-bottom = (y + h) < (sh - 0.5mm)
 
-  // Top-left
-  place(top + left, dx: x - off - len, dy: y, line(length: len, stroke: st))
-  place(top + left, dx: x, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
-  // Top-right
-  place(top + left, dx: x + w + off, dy: y, line(length: len, stroke: st))
-  place(top + left, dx: x + w, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
-  // Bottom-left
-  place(top + left, dx: x - off - len, dy: y + h, line(length: len, stroke: st))
-  place(top + left, dx: x, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
-  // Bottom-right
-  place(top + left, dx: x + w + off, dy: y + h, line(length: len, stroke: st))
-  place(top + left, dx: x + w, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+  if has-left {
+    if has-top {
+      place(top + left, dx: x - off - len, dy: y, line(length: len, stroke: st))
+      place(top + left, dx: x, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+    } else {
+      place(top + left, dx: x, dy: 0pt, line(start: (0pt, 0pt), end: (0pt, 3.5mm), stroke: st))
+    }
+    if has-bottom {
+      place(top + left, dx: x - off - len, dy: y + h, line(length: len, stroke: st))
+      place(top + left, dx: x, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+    }
+  }
+  if has-right {
+    if has-top {
+      place(top + left, dx: x + w + off, dy: y, line(length: len, stroke: st))
+      place(top + left, dx: x + w, dy: y - off - len, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+    } else {
+      place(top + left, dx: x + w, dy: 0pt, line(start: (0pt, 0pt), end: (0pt, 3.5mm), stroke: st))
+    }
+    if has-bottom {
+      place(top + left, dx: x + w + off, dy: y + h, line(length: len, stroke: st))
+      place(top + left, dx: x + w, dy: y + h + off, line(start: (0pt, 0pt), end: (0pt, len), stroke: st))
+    }
+  }
+  if has-bottom and not has-left {
+    place(top + left, dx: 0pt, dy: y + h, line(length: 3.5mm, stroke: st))
+  }
+  if has-bottom and not has-right {
+    place(top + left, dx: sw - 3.5mm, dy: y + h, line(length: 3.5mm, stroke: st))
+  }
 }
 
 #let emit-imposed-sheet(imp, sheet, th) = {
@@ -346,23 +368,29 @@
           let slot-h = slot.height_mm * 1mm
           place(top + left, dx: sx, dy: sy, render-node("cell", slot.page, slot-w, slot-h, th, false))
           if imp.crop_marks and imp.mode == "loose-leaf" {
-            draw-crop-marks(sx, sy, slot-w, slot-h, th)
+            draw-crop-marks(sx, sy, slot-w, slot-h, sw, sh, th)
           }
         }
         if imp.crop_marks and imp.mode == "signatures" and sheet.crop_box != none {
           let cb = sheet.crop_box
-          draw-crop-marks(cb.x_mm * 1mm, cb.y_mm * 1mm, cb.width_mm * 1mm, cb.height_mm * 1mm, th)
+          draw-crop-marks(cb.x_mm * 1mm, cb.y_mm * 1mm, cb.width_mm * 1mm, cb.height_mm * 1mm, sw, sh, th)
         }
         if sheet.fold_x_mm != none and sheet.crop_box != none {
           let fx = sheet.fold_x_mm * 1mm
           let cy = sheet.crop_box.y_mm * 1mm
           let ch = sheet.crop_box.height_mm * 1mm
           let fold-st = (paint: th.muted, thickness: 0.35pt, dash: "dashed")
-          // Top & bottom spine fold ticks in the trim margin (vanish when trimmed)
-          place(top + left, dx: fx, dy: cy - 6mm, line(start: (0pt, 0pt), end: (0pt, 4.5mm), stroke: fold-st))
-          place(top + left, dx: fx, dy: cy + ch + 1.5mm, line(start: (0pt, 0pt), end: (0pt, 4.5mm), stroke: fold-st))
+          // Spine fold ticks: top tick (inside margin if flush) + bottom tick in trim margin
+          if cy > 2mm {
+            place(top + left, dx: fx, dy: cy - 6mm, line(start: (0pt, 0pt), end: (0pt, 4.5mm), stroke: fold-st))
+          } else {
+            place(top + left, dx: fx, dy: 0pt, line(start: (0pt, 0pt), end: (0pt, 3.5mm), stroke: fold-st))
+          }
+          if (cy + ch) < (sh - 2mm) {
+            place(top + left, dx: fx, dy: cy + ch + 1.5mm, line(start: (0pt, 0pt), end: (0pt, 5mm), stroke: fold-st))
+          }
         }
-        // Subtle outside-trim sheet label (helps keep printed sheets in exact signature order!)
+        // Subtle outside-trim sheet label (placed just below the cut line so it gets trimmed off!)
         if sheet.sheet_label != "" {
           place(
             bottom + center,
