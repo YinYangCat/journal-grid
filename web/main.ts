@@ -231,9 +231,10 @@ function triggerPdfDownload(): void {
 }
 
 function mountSeparatedPages(rawSvg: string): void {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(rawSvg, "image/svg+xml");
-  const rootSvg = doc.querySelector("svg");
+  // Parse via HTML5 parser (typst.ts SVGs include inline scripts that strict image/svg+xml rejects).
+  const host = document.createElement("div");
+  host.innerHTML = rawSvg;
+  const rootSvg = host.querySelector("svg");
   if (!rootSvg) {
     svgContainer.innerHTML = rawSvg;
     return;
@@ -257,7 +258,7 @@ function mountSeparatedPages(rawSvg: string): void {
   for (const el of Array.from(rootSvg.children)) {
     const tag = el.tagName.toLowerCase();
     if (tag === "defs" || tag === "style") {
-      sharedSvg.appendChild(document.importNode(el, true));
+      sharedSvg.appendChild(el);
     }
   }
   frag.appendChild(sharedSvg);
@@ -284,9 +285,8 @@ function mountSeparatedPages(rawSvg: string): void {
     pageSvg.setAttribute("width", `${pw}`);
     pageSvg.setAttribute("height", `${ph}`);
 
-    const cloned = document.importNode(group, true) as SVGGElement;
-    cloned.removeAttribute("transform");
-    pageSvg.appendChild(cloned);
+    group.removeAttribute("transform");
+    pageSvg.appendChild(group);
 
     card.append(badge, pageSvg);
     frag.appendChild(card);

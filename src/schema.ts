@@ -72,6 +72,7 @@ export interface LeafBlockConfig {
   right?: string;
   badge?: string;
   show_year?: boolean;
+  show_meta?: boolean; // for cover footer (date range & paper specs)
   link_to?: "overview" | "month" | "weeks";
   next_link?: "weeks";
   columns?: number;

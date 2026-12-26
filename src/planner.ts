@@ -71,6 +71,7 @@ export type ResolvedNode =
       subtitle: string;
       year_label: string;
       date_range_label: string;
+      show_meta: boolean;
     }
   | {
       kind: "header";
@@ -429,6 +430,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         subtitle: interpolate(b.subtitle ?? "", ctx),
         year_label: b.show_year === false ? "" : sy === ey ? String(sy) : `${sy}–${ey}`,
         date_range_label: `${startIso} to ${endIso}`,
+        show_meta: b.show_meta ?? false,
       };
     }
     case "header": {

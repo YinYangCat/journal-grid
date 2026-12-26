@@ -126,13 +126,15 @@
         }
       })
       v(2fr)
-      align(left, {
-        text(size: 6.5pt, fill: th.muted)[#node.date_range_label]
-        v(2pt)
-        text(size: 6pt, fill: th.muted)[
-          #plan.paper.width_mm × #plan.paper.height_mm mm · #plan.grid.pitch_mm mm #plan.grid.style
-        ]
-      })
+      if node.at("show_meta", default: false) {
+        align(left, {
+          text(size: 6.5pt, fill: th.muted)[#node.date_range_label]
+          v(2pt)
+          text(size: 6pt, fill: th.muted)[
+            #plan.paper.width_mm × #plan.paper.height_mm mm · #plan.grid.pitch_mm mm #plan.grid.style
+          ]
+        })
+      }
     })
   } else if node.kind == "header" {
     box(width: 100%, height: 100%, clip: true, {

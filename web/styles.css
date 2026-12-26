@@ -258,8 +258,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 28px;
-  padding-bottom: 48px;
+  gap: 36px;
+  padding-bottom: 64px;
 }
 
 .typst-shared-defs {
