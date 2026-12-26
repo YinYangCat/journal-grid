@@ -295,6 +295,7 @@ interface ImportedCalendar {
 let lastFullPlan: JournalPlan | null = null;
 let lastPreviewPlan: JournalPlan | null = null;
 let lastRenderedSvg: string | null = null;
+let pendingScrollAnchor: string | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
 const importedCalendars: ImportedCalendar[] = [];
@@ -393,6 +394,17 @@ function buildSamplePlan(fullCfg: JournalConfig, fullPlan: JournalPlan): Journal
   return samplePlan;
 }
 
+function scrollToAnchor(anchor: string): boolean {
+  const target = svgContainer.querySelector<HTMLElement>(
+    `.page-card[data-anchor="${CSS.escape(anchor)}"]`,
+  );
+  if (!target) return false;
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  target.classList.add("page-card-flash");
+  window.setTimeout(() => target.classList.remove("page-card-flash"), 700);
+  return true;
+}
+
 function renderStructureList(plan: JournalPlan): void {
   spreadCount.textContent = String(plan.units.length);
   spreadList.innerHTML = "";
@@ -400,12 +412,22 @@ function renderStructureList(plan: JournalPlan): void {
   for (const u of plan.units) {
     const li = document.createElement("li");
     li.className = "spread-item";
+    li.title = "Click to jump to this page in preview";
     const label = document.createElement("span");
     label.textContent = u.bookmark || u.anchor;
     const kind = document.createElement("span");
     kind.className = "spread-kind";
     kind.textContent = u.kind;
     li.append(label, kind);
+    li.addEventListener("click", () => {
+      if (scrollToAnchor(u.anchor)) return;
+      // If the clicked page is outside the 1-month sample, switch to Full range and jump once rendered!
+      if (scopeSelect.value !== "full") {
+        pendingScrollAnchor = u.anchor;
+        scopeSelect.value = "full";
+        triggerPreview();
+      }
+    });
     frag.appendChild(li);
   }
   spreadList.appendChild(frag);
@@ -753,6 +775,7 @@ function mountSeparatedPages(rawSvg: string): void {
       if (unit.kind === "spread" && cursor + 1 < pageGroups.length) {
         const card = document.createElement("div");
         card.className = "page-card";
+        card.dataset.anchor = unit.anchor;
         const badge = document.createElement("div");
         badge.className = "page-label";
         badge.textContent = `Pages ${cursor + 1}–${cursor + 2} / ${pageGroups.length}${unit.bookmark ? ` · ${unit.bookmark}` : ""}`;
@@ -765,6 +788,7 @@ function mountSeparatedPages(rawSvg: string): void {
       } else {
         const card = document.createElement("div");
         card.className = "page-card";
+        card.dataset.anchor = unit.anchor;
         const badge = document.createElement("div");
         badge.className = "page-label";
         badge.textContent = `Page ${cursor + 1} / ${pageGroups.length}${unit.bookmark ? ` · ${unit.bookmark}` : ""}`;
@@ -785,12 +809,24 @@ function mountSeparatedPages(rawSvg: string): void {
       cursor += 1;
     }
   } else {
+    // Map each single SVG page back to its unit anchor so Structure clicks work in 1-Page Stack too!
+    const pageAnchors: Array<{ anchor: string; bookmark: string }> = [];
+    if (lastPreviewPlan) {
+      for (const u of lastPreviewPlan.units) {
+        pageAnchors.push({ anchor: u.anchor, bookmark: u.bookmark });
+        if (u.kind === "spread" && lastPreviewPlan.paper.page_mode === "single") {
+          pageAnchors.push({ anchor: "", bookmark: u.bookmark });
+        }
+      }
+    }
     pageGroups.forEach((group, idx) => {
       const card = document.createElement("div");
       card.className = "page-card";
+      const meta = pageAnchors[idx];
+      if (meta?.anchor) card.dataset.anchor = meta.anchor;
       const badge = document.createElement("div");
       badge.className = "page-label";
-      badge.textContent = `Page ${idx + 1} / ${pageGroups.length}`;
+      badge.textContent = `Page ${idx + 1} / ${pageGroups.length}${meta?.bookmark ? ` · ${meta.bookmark}` : ""}`;
       card.append(badge, makePageSvg(group));
       frag.appendChild(card);
     });
@@ -799,6 +835,12 @@ function mountSeparatedPages(rawSvg: string): void {
   svgContainer.innerHTML = "";
   svgContainer.appendChild(frag);
   applyZoom();
+
+  if (pendingScrollAnchor) {
+    const anchor = pendingScrollAnchor;
+    pendingScrollAnchor = null;
+    requestAnimationFrame(() => scrollToAnchor(anchor));
+  }
 }
 
 worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
@@ -875,15 +917,16 @@ const initialYaml = localStorage.getItem(STORAGE_KEY) ?? fullPresetYaml;
   };
 
   const attachDrag = (handle: HTMLElement, side: "left" | "right"): void => {
-    handle.addEventListener("pointerdown", (e) => {
+    handle.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
-      handle.setPointerCapture(e.pointerId);
       handle.classList.add("dragging");
+      document.body.classList.add("is-resizing");
       const startX = e.clientX;
       const startLeft = leftW;
       const startRight = rightW;
 
-      const onMove = (ev: PointerEvent): void => {
+      const onMove = (ev: MouseEvent): void => {
         const dx = ev.clientX - startX;
         if (side === "left") leftW = startLeft + dx;
         else rightW = startRight - dx;
@@ -891,14 +934,13 @@ const initialYaml = localStorage.getItem(STORAGE_KEY) ?? fullPresetYaml;
       };
       const onUp = (): void => {
         handle.classList.remove("dragging");
-        handle.removeEventListener("pointermove", onMove);
-        handle.removeEventListener("pointerup", onUp);
-        handle.removeEventListener("pointercancel", onUp);
+        document.body.classList.remove("is-resizing");
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
         persistWidths();
       };
-      handle.addEventListener("pointermove", onMove);
-      handle.addEventListener("pointerup", onUp);
-      handle.addEventListener("pointercancel", onUp);
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
     });
 
     handle.addEventListener("dblclick", () => {

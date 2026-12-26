@@ -144,17 +144,36 @@ body {
 
 .pane-resizer {
   position: relative;
-  z-index: 3;
+  z-index: 10;
   cursor: col-resize;
   background: var(--border);
   transition: background 0.15s ease;
   user-select: none;
-  touch-action: none;
+}
+
+.pane-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+  cursor: col-resize;
 }
 
 .pane-resizer:hover,
 .pane-resizer.dragging {
   background: var(--green);
+}
+
+body.is-resizing,
+body.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.is-resizing .pane {
+  pointer-events: none;
 }
 
 .pane-editor {
@@ -621,6 +640,17 @@ body {
   justify-content: space-between;
   gap: 8px;
   color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.spread-item:hover {
+  background: var(--bg-elevated);
+  border-color: var(--green);
+}
+
+.page-card-flash .page-label {
+  color: #8ce5ab;
 }
 
 .spread-kind {
