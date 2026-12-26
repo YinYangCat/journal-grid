@@ -60,6 +60,8 @@ pages:
                   - Exercise
                   - Deep Work
                   - Read
+              - name: ""
+                width: 0.4      # explicit narrow blank column divider
               - name: Bad Habits
                 columns:
                   - Late Night
