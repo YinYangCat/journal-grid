@@ -413,7 +413,7 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
   assert.ok(pages >= 6);
 });
 
-test("pilot-1month.yaml and hobonichi-weeks.yaml presets parse and compile in Typst (single & spread)", () => {
+test("pilot-1month.yaml and weekly-slim.yaml presets parse and compile in Typst (single & spread)", () => {
   const pilotRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/pilot-1month.yaml"), "utf8"),
     { merge: true },
@@ -423,10 +423,10 @@ test("pilot-1month.yaml and hobonichi-weeks.yaml presets parse and compile in Ty
   assert.ok(pilotPages >= 10);
 
   const fullRaw = parseYaml(
-    readFileSync(path.join(REPO_ROOT, "presets/hobonichi-weeks.yaml"), "utf8"),
+    readFileSync(path.join(REPO_ROOT, "presets/weekly-slim.yaml"), "utf8"),
     { merge: true },
   ) as DeepPartial<JournalConfig>;
-  // Test spread mode on 1-month slice of hobonichi-weeks preset (offline, no network .ics fetch)
+  // Test spread mode on 1-month slice of weekly-slim preset (offline, no network .ics fetch)
   const spreadCfg = resolveConfig({
     ...fullRaw,
     calendar: { ...fullRaw.calendar, start_date: "2027-01-01", end_date: "2027-01-31", ics: [] },

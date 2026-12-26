@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Configurable Hobonichi Weeks-style journal PDF generator powered by TypeScript and Typst",
+  "description": "Configurable universal tabular journal PDF generator powered by TypeScript and Typst",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test dist/tests/*.test.js",
     "generate": "npm run build && node dist/src/cli.js",
     "pilot": "npm run build && node dist/src/cli.js --config presets/pilot-1month.yaml --out out/pilot-1month.pdf",
-    "full": "npm run build && node dist/src/cli.js --config presets/hobonichi-weeks.yaml --out out/hobonichi-weeks.pdf",
+    "full": "npm run build && node dist/src/cli.js --config presets/weekly-slim.yaml --out out/weekly-slim.pdf",
     "web:dev": "vite",
     "web:build": "vite build",
     "web:preview": "vite preview"

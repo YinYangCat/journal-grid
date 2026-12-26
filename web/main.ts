@@ -15,10 +15,10 @@ import {
 } from "../src/schema.js";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
-import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
+import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v27";
+const STORAGE_KEY = "journalgen:yaml:v28";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,

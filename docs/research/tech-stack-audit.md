@@ -1,6 +1,6 @@
 # Tech Stack Audit: Configurable Journal PDF Generator
 
-> **Scope:** Primary-source verification of the proposed **TypeScript + Typst + Nix Flake** stack for a configurable Hobonichi Weeks–style journal generator targeting: (1) fast local CLI, (2) print-exact & GoodNotes-ready PDFs, (3) free static hosting on GitHub Pages, and (4) a future MCP server.
+> **Scope:** Primary-source verification of the proposed **TypeScript + Typst + Nix Flake** stack for a configurable tall-slim journal generator targeting: (1) fast local CLI, (2) print-exact & GoodNotes-ready PDFs, (3) free static hosting on GitHub Pages, and (4) a future MCP server.
 
 ---
 
@@ -108,4 +108,4 @@ Before writing code in Iteration 1, lock in these four conventions so the local 
 
 ## Final Verdict
 
-**Go with caveats.** TypeScript + Typst + Nix Flake is the right stack for a print-exact, GoodNotes-hyperlinked, statically hosted Hobonichi Weeks–style journal generator. Adopting the four pre-Iteration 1 adjustments above eliminates the only real risks (font parity/payload bloat, CLI vs. WASM input divergence, Nix `poppler-utils`/font quirks, and Cloudflare Workers' 10 ms CPU cap for remote MCP).
+**Go with caveats.** TypeScript + Typst + Nix Flake is the right stack for a print-exact, GoodNotes-hyperlinked, statically hosted journal generator. Adopting the four pre-Iteration 1 adjustments above eliminates the only real risks (font parity/payload bloat, CLI vs. WASM input divergence, Nix `poppler-utils`/font quirks, and Cloudflare Workers' 10 ms CPU cap for remote MCP).

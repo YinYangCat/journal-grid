@@ -16,7 +16,7 @@ interface CliArgs {
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  let configPath = "presets/hobonichi-weeks.yaml";
+  let configPath = "presets/weekly-slim.yaml";
   let outPath = "out/journal.pdf";
   let planOnly = false;
   let pngDir: string | null = null;
@@ -37,7 +37,7 @@ function parseArgs(argv: string[]): CliArgs {
       if (p) icsPaths.push(p);
     } else if (arg === "--help" || arg === "-h") {
       console.log(`Usage: journal-cli [options]
-  -c, --config <path>   Path to journal YAML or JSON config (default: presets/hobonichi-weeks.yaml)
+  -c, --config <path>   Path to journal YAML or JSON config (default: presets/weekly-slim.yaml)
   -o, --out <path>      Output PDF path (default: out/journal.pdf)
       --ics <path>      Import holidays/events from a .ics file (repeatable)
       --plan-only       Write resolved plan JSON without compiling PDF

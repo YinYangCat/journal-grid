@@ -14,7 +14,7 @@ calendar:
       bg_color: "#FDE2D8"
 
 paper:
-  preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
+  preset: slim-tall       # slim-tall (94x188) | b6-slim | a5 | custom
   page_mode: single       # single | spread
 
 grid:
@@ -109,7 +109,7 @@ pages:
           font_size: 16
           text_style: bold
           text_color: ink
-        - text: "Custom Hobonichi Weeks · Universal Tabular Edition"
+        - text: "Weekly Slim · Universal Tabular Edition"
           x_align: 0
           y_align: 0.49
           font_size: 8

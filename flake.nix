@@ -1,5 +1,5 @@
 {
-  description = "Configurable Hobonichi-style journal PDF generator (TypeScript + Typst)";
+  description = "Configurable universal tabular journal PDF generator (TypeScript + Typst)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

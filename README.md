@@ -1,6 +1,6 @@
 # journal_template
 
-Configurable, Hobonichi Weeks–style journal PDF generator for **printing** and **GoodNotes**, built with **TypeScript + Typst** in a **Nix Flake** environment. Includes an **Ergogen-style static YAML workbench** that runs 100% client-side in the browser (GitHub Pages ready).
+Configurable, universal tabular journal PDF generator for **printing** and **GoodNotes**, built with **TypeScript + Typst** in a **Nix Flake** environment. Includes an **Ergogen-style static YAML workbench** that runs 100% client-side in the browser (GitHub Pages ready).
 
 ## Architecture
 
@@ -35,8 +35,8 @@ npm run generate -- --config presets/pilot-1month.yaml --out out/pilot.pdf --png
 ## Configurable Options (`presets/*.yaml`)
 
 - **`calendar`**: any `year` or custom `start_date`..`end_date`, `week_start` (`monday` | `sunday`), customizable month/day labels and weekend days.
-- **`paper`**: presets (`hobonichi-weeks` `94×188mm`, `b6-slim`, `a5`, `custom`), custom `width_mm`/`height_mm`, gutter-aware `margins_mm`, and `page_mode` (`single` | `spread`).
+- **`paper`**: presets (`slim-tall` `94×188mm`, `b6-slim`, `a5`, `custom`), custom `width_mm`/`height_mm`, gutter-aware `margins_mm`, and `page_mode` (`single` | `spread`).
 - **`grid`**: `square` | `dot` | `lined` | `blank` with configurable `spacing_mm` (default `3.55`).
 - **`theme`**: 6-digit hex colors (`ink`, `muted`, `accent`, `saturday_accent`, `grid_line`, `rule_line`, `surface`, `weekend_tint`).
 - **`goodnotes`**: toggle `hyperlinks` and PDF sidebar `bookmarks`.
-- **`sections`**: composable ordered list of `cover`, `yearly_overview`, `monthly_loop` (`monthly_tracker`, `monthly_calendar`, `weekly_hobonichi`), and `notes`.
+- **`pages`**: universal recursive `Cell` / `Table` / `TextItem` / `ShapeItem` layout with reusable `components:`, flush `[0, 1]` alignments, `.ics` calendar badges, and `repeat: monthly` / `repeat: weekly`.

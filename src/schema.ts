@@ -1,5 +1,5 @@
 export type WeekStart = "monday" | "sunday";
-export type PaperPreset = "hobonichi-weeks" | "b6-slim" | "a5" | "custom";
+export type PaperPreset = "slim-tall" | "b6-slim" | "a5" | "custom";
 export type PageMode = "single" | "spread";
 export type GridStyle = "square" | "dot" | "lined" | "blank";
 
@@ -355,7 +355,7 @@ export const PAPER_PRESETS: Record<
   Exclude<PaperPreset, "custom">,
   { width_mm: number; height_mm: number; margins_mm: MarginsMm }
 > = {
-  "hobonichi-weeks": {
+  "slim-tall": {
     width_mm: 94,
     height_mm: 188,
     margins_mm: { top: 8, bottom: 8, inner: 9, outer: 6 },
@@ -1586,8 +1586,8 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     throw new Error(`Invalid calendar.week_start: "${String(weekStart)}". Expected "monday" or "sunday".`);
   }
 
-  const preset: PaperPreset = raw.paper?.preset ?? "hobonichi-weeks";
-  const presetDims = preset === "custom" ? PAPER_PRESETS["hobonichi-weeks"] : PAPER_PRESETS[preset];
+  const preset: PaperPreset = raw.paper?.preset ?? "slim-tall";
+  const presetDims = preset === "custom" ? PAPER_PRESETS["slim-tall"] : PAPER_PRESETS[preset];
   const widthMm = raw.paper?.width_mm ?? presetDims.width_mm;
   const heightMm = raw.paper?.height_mm ?? presetDims.height_mm;
   if (widthMm <= 20 || heightMm <= 20) {
