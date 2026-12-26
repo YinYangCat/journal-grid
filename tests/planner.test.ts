@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseIcsEvents } from "../src/ics.js";
+import { imposeJournalPlan } from "../src/impose.js";
 import {
   buildJournalPlan,
   isoWeekNumber,
@@ -579,6 +580,100 @@ pages:
 
   const pages = compilePlanToPdf(plan, "month-matrix-slice");
   assert.equal(pages, 2);
+});
+
+test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portrait and compiles in Typst", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
+    paper: { preset: "slim-tall", page_mode: "single" },
+    pages: Array.from({ length: 16 }, (_, i) => ({
+      name: `Page ${i + 1}`,
+      page: { text: `P${i + 1}`, x_align: 0.5, y_align: 0.5 },
+    })),
+  });
+  const plan = buildJournalPlan(cfg);
+  const imposed = imposeJournalPlan(plan, {
+    mode: "signatures",
+    sheet: "a4",
+    sheets_per_signature: 4,
+    crop_marks: true,
+  });
+
+  const imp = imposed.imposition!;
+  assert.equal(imp.sheet_width_mm, 210);
+  assert.equal(imp.sheet_height_mm, 297);
+  assert.equal(imp.orientation, "portrait");
+  assert.equal(imp.duplex_flip, "long-edge");
+  assert.equal(imp.signature_count, 1);
+  assert.equal(imp.sheets.length, 8); // 4 physical sheets × 2 sides
+
+  const pairs = imp.sheets.map((s) => s.slots.map((sl) => sl.page_num));
+  assert.deepEqual(pairs, [
+    [16, 1],
+    [2, 15],
+    [14, 3],
+    [4, 13],
+    [12, 5],
+    [6, 11],
+    [10, 7],
+    [8, 9],
+  ]);
+
+  const pdfPages = compilePlanToPdf(imposed, "impose-signatures-a4");
+  assert.equal(pdfPages, 8);
+});
+
+test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loose-leaf duplex mirroring", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
+    paper: { preset: "a5", page_mode: "single" },
+    pages: [
+      { name: "Cover", page: { text: "Cover" } },
+      { name: "Overview", page: { text: "Overview" } },
+      { name: "Spread 1", left: { text: "Left" }, right: { text: "Right" } },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+
+  // A5 booklet auto-selects A4 Landscape (297x210mm, short-edge flip) and inserts 1 blank before Spread 1
+  const sig = imposeJournalPlan(plan, {
+    mode: "signatures",
+    sheet: "a4",
+    sheets_per_signature: 4,
+    crop_marks: true,
+  });
+  assert.equal(sig.imposition!.orientation, "landscape");
+  assert.equal(sig.imposition!.duplex_flip, "short-edge");
+  // Cover(1), Overview(2), Blank(0), Spread Left(4), Spread Right(5) -> 5 logical pages
+  assert.equal(sig.imposition!.total_logical_pages, 5);
+
+  // Loose-leaf on slim-tall A4 mirrors back columns so front/back align when cut
+  const slimPlan = buildJournalPlan(
+    resolveConfig({
+      calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
+      paper: { preset: "slim-tall", page_mode: "single" },
+      pages: [1, 2, 3, 4].map((n) => ({ page: { text: `P${n}` } })),
+    }),
+  );
+  const loose = imposeJournalPlan(slimPlan, {
+    mode: "loose-leaf",
+    sheet: "a4",
+    sheets_per_signature: 4,
+    crop_marks: true,
+  });
+  assert.equal(loose.imposition!.sheets.length, 2);
+  // Front: [1, 3], Back (mirrored columns): [2 at right, 4 at left] -> slot order [1,3] & [2(right), 4(left)]
+  const frontSlots = loose.imposition!.sheets[0]!.slots;
+  const backSlots = loose.imposition!.sheets[1]!.slots;
+  assert.equal(frontSlots[0]!.page_num, 1);
+  assert.equal(frontSlots[1]!.page_num, 3);
+  assert.equal(backSlots[0]!.page_num, 2);
+  assert.equal(backSlots[0]!.x_mm, frontSlots[1]!.x_mm); // P2 sits behind P1 when flipped!
+  assert.equal(backSlots[1]!.page_num, 4);
+  assert.equal(backSlots[1]!.x_mm, frontSlots[0]!.x_mm); // P4 sits behind P3 when flipped!
+
+  const pdfPages = compilePlanToPdf(loose, "impose-loose-a4");
+  assert.equal(pdfPages, 2);
 });
 
 test("ISO week numbers match standard calendar values", () => {
