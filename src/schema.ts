@@ -88,6 +88,8 @@ export interface CalendarConfig {
 }
 
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
+export type TextAlign = "left" | "center" | "right";
+export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type BorderStyle = "none" | "thin" | "thick";
 export type BorderConfig =
   | BorderStyle
@@ -103,6 +105,9 @@ export interface TableRowObjectConfig {
   height?: number;
   border?: BorderConfig;
   bg_color?: string;
+  text_align?: TextAlign;
+  text_color?: string;
+  text_style?: TextStyle;
 }
 
 export type TableRowsConfig =
@@ -117,6 +122,9 @@ export interface TableColumnObjectConfig {
   label?: TableLabelOrientation;
   border?: BorderConfig;
   bg_color?: string;
+  text_align?: TextAlign;
+  text_color?: string;
+  text_style?: TextStyle;
   columns?: TableColumnEntryConfig[];
 }
 
@@ -310,6 +318,22 @@ const MM_RE = /^(\d+(?:\.\d+)?)mm$/;
 const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
 const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick"]);
+const VALID_TEXT_ALIGNS = new Set<TextAlign>(["left", "center", "right"]);
+const VALID_TEXT_STYLES = new Set<TextStyle>(["normal", "bold", "italic", "bold_italic"]);
+
+function assertTextFormatting(obj: Record<string, unknown>, field: string): void {
+  if (obj.text_align !== undefined && !VALID_TEXT_ALIGNS.has(obj.text_align as TextAlign)) {
+    throw new Error(`Invalid config: "${field}.text_align" must be "left", "center", or "right".`);
+  }
+  if (obj.text_color !== undefined) {
+    assertHexColor(obj.text_color, `${field}.text_color`);
+  }
+  if (obj.text_style !== undefined && !VALID_TEXT_STYLES.has(obj.text_style as TextStyle)) {
+    throw new Error(
+      `Invalid config: "${field}.text_style" must be "normal", "bold", "italic", or "bold_italic".`,
+    );
+  }
+}
 
 export interface NormalizedBorders {
   left: BorderStyle | null;
@@ -574,6 +598,7 @@ function validateNodeList(
           if (rowEntry.bg_color !== undefined) {
             assertHexColor(rowEntry.bg_color, `${rf}.bg_color`);
           }
+          assertTextFormatting(rowEntry, rf);
         }
       } else {
         throw new Error(
@@ -614,6 +639,7 @@ function validateNodeList(
             if (entry.bg_color !== undefined) {
               assertHexColor(entry.bg_color, `${cf}.bg_color`);
             }
+            assertTextFormatting(entry, cf);
             if (entry.columns !== undefined) {
               if (!Array.isArray(entry.columns) || entry.columns.length === 0) {
                 throw new Error(`Invalid config: "${cf}.columns" must be a non-empty array.`);

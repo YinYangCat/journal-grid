@@ -406,6 +406,48 @@ test("calendar.ics validates http(s) URLs and rejects reserved bg_color", () => 
   );
 });
 
+test("table columns and rows support text_align, text_color, and text_style with inheritance", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
+    pages: [
+      {
+        name: "Styled Table",
+        page: [
+          {
+            block: "table",
+            rows: [
+              "Normal",
+              { name: "Highlight", text_align: "right", text_color: "#B84A39", text_style: "bold_italic" },
+            ],
+            columns: [
+              {
+                name: "Group",
+                text_color: "#16A34A",
+                text_style: "italic",
+                columns: ["Child A", { name: "Child B", text_align: "left", text_style: "bold" }],
+              },
+            ],
+            size: "1fr",
+          },
+        ],
+      },
+    ],
+  });
+  const plan = buildJournalPlan(cfg);
+  const tbl = findNodes(plan.units[0]!.page, "table")[0];
+  assert.ok(tbl && tbl.kind === "table");
+  assert.equal(tbl.columns[0]!.text_color, "#16A34A");
+  assert.equal(tbl.columns[0]!.text_style, "italic");
+  assert.equal(tbl.columns[1]!.text_align, "left");
+  assert.equal(tbl.columns[1]!.text_style, "bold");
+  assert.equal(tbl.rows[1]!.text_align, "right");
+  assert.equal(tbl.rows[1]!.text_color, "#B84A39");
+  assert.equal(tbl.rows[1]!.text_style, "bold_italic");
+
+  const pages = compilePlanWithTypst("table-text-formatting", plan);
+  assert.equal(pages, 1);
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 1))), { week: 53, year: 2026 });
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 4))), { week: 1, year: 2027 });

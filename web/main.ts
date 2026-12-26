@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v10";
+const STORAGE_KEY = "journalgen:yaml:v11";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,

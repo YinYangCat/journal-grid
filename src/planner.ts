@@ -15,6 +15,8 @@ import {
   type TableColumnsConfig,
   type TableLabelOrientation,
   type TableRowsConfig,
+  type TextAlign,
+  type TextStyle,
   type WeekStart,
 } from "./schema.js";
 
@@ -80,6 +82,9 @@ export interface ResolvedTableRow {
   bg_color: string | null;
   border_top: BorderStyle | null;
   border_bottom: BorderStyle | null;
+  text_align: TextAlign;
+  text_color: string | null;
+  text_style: TextStyle;
 }
 
 export interface ResolvedTableColumn {
@@ -90,6 +95,9 @@ export interface ResolvedTableColumn {
   bg_color: string | null;
   border_left: BorderStyle;
   border_right: BorderStyle;
+  text_align: TextAlign;
+  text_color: string | null;
+  text_style: TextStyle;
 }
 
 export interface ResolvedTableGroup {
@@ -99,6 +107,9 @@ export interface ResolvedTableGroup {
   bg_color: string | null;
   border_left: BorderStyle | null;
   border_right: BorderStyle | null;
+  text_align: TextAlign;
+  text_color: string | null;
+  text_style: TextStyle;
 }
 export interface PlannedWeek {
   id: string;
@@ -625,6 +636,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             bg_color: null,
             border_top: null,
             border_bottom: null,
+            text_align: "left",
+            text_color: null,
+            text_style: "normal",
           });
         }
       } else if (rowsSpec === "days_of_week") {
@@ -645,6 +659,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             bg_color: null,
             border_top: null,
             border_bottom: null,
+            text_align: "left",
+            text_color: null,
+            text_style: "normal",
           });
         }
       } else if (typeof rowsSpec === "number") {
@@ -659,6 +676,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             bg_color: null,
             border_top: null,
             border_bottom: null,
+            text_align: "left",
+            text_color: null,
+            text_style: "normal",
           });
         }
       } else {
@@ -675,6 +695,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
               bg_color: null,
               border_top: null,
               border_bottom: null,
+              text_align: "left",
+              text_color: null,
+              text_style: "normal",
             });
           } else {
             const bdr = normalizeBorderConfig(rowEntry.border, "row.border");
@@ -687,6 +710,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
               bg_color: rowEntry.bg_color ?? null,
               border_top: bdr.top,
               border_bottom: bdr.bottom,
+              text_align: rowEntry.text_align ?? "left",
+              text_color: rowEntry.text_color ?? null,
+              text_style: rowEntry.text_style ?? "normal",
             });
           }
         }
@@ -701,6 +727,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         bg_color: string | null;
         border_left: BorderStyle | null;
         border_right: BorderStyle | null;
+        text_align: TextAlign;
+        text_color: string | null;
+        text_style: TextStyle;
       }> = [];
 
       if (colsSpec === "days_of_week") {
@@ -713,6 +742,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             bg_color: null,
             border_left: "thin",
             border_right: "none",
+            text_align: "center",
+            text_color: null,
+            text_style: "normal",
           });
         }
       } else if (typeof colsSpec === "number") {
@@ -726,13 +758,21 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
             bg_color: null,
             border_left: i === 0 && defaultRowLabelWidth === 0 ? "none" : "thin",
             border_right: "none",
+            text_align: "center",
+            text_color: null,
+            text_style: "normal",
           });
         }
       } else {
         const walkColumns = (
           entries: TableColumnEntryConfig[],
           level: number,
-          inheritedBg: string | null,
+          inherited: {
+            bg_color: string | null;
+            text_align: TextAlign;
+            text_color: string | null;
+            text_style: TextStyle;
+          },
         ): void => {
           for (const entry of entries) {
             if (typeof entry === "string") {
@@ -741,15 +781,23 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
                 width: 1,
                 label: "auto",
                 tone: "normal",
-                bg_color: inheritedBg,
+                bg_color: inherited.bg_color,
                 border_left: "thin",
                 border_right: "none",
+                text_align: inherited.text_align,
+                text_color: inherited.text_color,
+                text_style: inherited.text_style,
               });
             } else if (entry.columns && entry.columns.length > 0) {
               const startIndex = resolvedCols.length;
               const bdr = normalizeBorderConfig(entry.border, "column.border");
-              const groupBg = entry.bg_color ?? inheritedBg;
-              walkColumns(entry.columns, level + 1, groupBg);
+              const nextInherited = {
+                bg_color: entry.bg_color ?? inherited.bg_color,
+                text_align: entry.text_align ?? inherited.text_align,
+                text_color: entry.text_color ?? inherited.text_color,
+                text_style: entry.text_style ?? inherited.text_style,
+              };
+              walkColumns(entry.columns, level + 1, nextInherited);
               const span = resolvedCols.length - startIndex;
               if (span > 0) {
                 if (bdr.left) resolvedCols[startIndex]!.border_left = bdr.left;
@@ -762,6 +810,9 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
                   bg_color: entry.bg_color ?? null,
                   border_left: bdr.left,
                   border_right: bdr.right,
+                  text_align: nextInherited.text_align,
+                  text_color: nextInherited.text_color,
+                  text_style: entry.text_style ?? "bold",
                 });
               }
             } else {
@@ -771,14 +822,22 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
                 width: entry.width ?? 1,
                 label: entry.label ?? "auto",
                 tone: "normal",
-                bg_color: entry.bg_color ?? inheritedBg,
+                bg_color: entry.bg_color ?? inherited.bg_color,
                 border_left: bdr.left ?? "thin",
                 border_right: bdr.right ?? "none",
+                text_align: entry.text_align ?? inherited.text_align,
+                text_color: entry.text_color ?? inherited.text_color,
+                text_style: entry.text_style ?? inherited.text_style,
               });
             }
           }
         };
-        walkColumns(colsSpec as TableColumnEntryConfig[], 0, null);
+        walkColumns(colsSpec as TableColumnEntryConfig[], 0, {
+          bg_color: null,
+          text_align: "center",
+          text_color: null,
+          text_style: "normal",
+        });
       }
 
       const maxLevel = rawGroups.reduce((m, g) => Math.max(m, g.level), -1);
@@ -787,14 +846,29 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         headerLevels.push(
           rawGroups
             .filter((g) => g.level === lvl)
-            .map(({ name, start_index, span, bg_color, border_left, border_right }) => ({
-              name,
-              start_index,
-              span,
-              bg_color,
-              border_left,
-              border_right,
-            })),
+            .map(
+              ({
+                name,
+                start_index,
+                span,
+                bg_color,
+                border_left,
+                border_right,
+                text_align,
+                text_color,
+                text_style,
+              }) => ({
+                name,
+                start_index,
+                span,
+                bg_color,
+                border_left,
+                border_right,
+                text_align,
+                text_color,
+                text_style,
+              }),
+            ),
         );
       }
 

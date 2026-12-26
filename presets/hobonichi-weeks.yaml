@@ -8,10 +8,10 @@ calendar:
   end_date: "2027-12-31"
   week_start: monday
   # Add portable .ics links here (or paste one in the Calendars panel):
-  # ics:
-  #   - name: Thai Holidays
-  #     url: "https://calendar.google.com/calendar/ical/en.th%23holiday%40group.v.calendar.google.com/public/basic.ics"
-  #     bg_color: "#FDE2D8"
+  ics:
+    - name: Thai Holidays
+      url: "https://calendar.google.com/calendar/ical/en.th%23holiday%40group.v.calendar.google.com/public/basic.ics"
+      bg_color: "#FDE2D8"
 
 paper:
   preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
@@ -63,14 +63,20 @@ pages:
                 columns:
                   - name: Sleep
                     width: 2    # wide enough -> horizontal label automatically!
-                  - Exercise
-                  - Deep Work
+                  - Ran
                   - Read
+                  - Journal
+                  - Stretch
               - name: Bad Habits
+                border: { right: thick }
                 columns:
-                  - Late Night
-                  - Junk Food
-                  - Scroll
+                  - Nicotine
+                  - Alcohol
+                  - Porn
+              - name: Money
+                columns:
+                  - name: Spent
+                    width: 3
         right:
           - block: header
             title: "{{month_name}} Focus"

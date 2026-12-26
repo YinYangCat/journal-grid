@@ -309,12 +309,27 @@
       else { default-stroke }
     }
 
+    let h-align-of(name) = {
+      if name == "left" { left }
+      else if name == "right" { right }
+      else { center }
+    }
+    let font-weight-of(style, default-w) = {
+      if style == "bold" or style == "bold_italic" { "bold" }
+      else if style == "normal" or style == "italic" { default-w }
+      else { default-w }
+    }
+    let font-style-of(style) = {
+      if style == "italic" or style == "bold_italic" { "italic" }
+      else { "normal" }
+    }
+
     box(width: 100%, height: 100%, clip: true, layout(avail => {
       let label-w = node.row_label_width_mm * 1mm
       let total-units = node.columns.fold(0.0, (acc, c) => acc + c.width)
       let unit-w = calc.max(1mm, (avail.width - label-w) / calc.max(0.1, total-units))
 
-      // Precompute x-offset, width, label orientation, bg, and explicit borders for every column
+      // Precompute x-offset, width, label orientation, bg, text style, and explicit borders for every column
       let spans = ()
       let cursor-x = label-w
       let has-vertical = false
@@ -331,6 +346,9 @@
           bg: if c.at("bg_color", default: none) != none { rgb(c.bg_color) } else { none },
           b-left: c.at("border_left", default: "thin"),
           b-right: c.at("border_right", default: "none"),
+          t-align: c.at("text_align", default: "center"),
+          t-color: if c.at("text_color", default: none) != none { rgb(c.text_color) } else { none },
+          t-style: c.at("text_style", default: "normal"),
         ))
         cursor-x += cw
       }
@@ -367,6 +385,15 @@
               let g-bg = if g.at("bg_color", default: none) != none { rgb(g.bg_color) } else { none }
               let g-left = border-stroke(g.at("border_left", default: none), none)
               let g-right = border-stroke(g.at("border_right", default: none), none)
+              let g-align = h-align-of(g.at("text_align", default: "center"))
+              let g-fill = if g.at("text_color", default: none) != none {
+                rgb(g.text_color)
+              } else if lvl == 0 {
+                th.ink
+              } else {
+                th.muted
+              }
+              let g-st = g.at("text_style", default: "bold")
               place(
                 top + left,
                 dx: gx,
@@ -374,8 +401,17 @@
                   width: gw,
                   height: tier-h,
                   fill: g-bg,
+                  inset: (x: 2pt),
                   stroke: (bottom: stroke-w + stroke-c, left: g-left, right: g-right),
-                  align(center + horizon, text(size: 5.3pt, weight: "semibold", fill: if lvl == 0 { th.ink } else { th.muted })[#upper(g.name)]),
+                  align(
+                    g-align + horizon,
+                    text(
+                      size: 5.3pt,
+                      weight: font-weight-of(g-st, "semibold"),
+                      style: font-style-of(g-st),
+                      fill: g-fill,
+                    )[#upper(g.name)],
+                  ),
                 ),
               )
             }
@@ -402,28 +438,38 @@
                   place(top + left, dx: sp.x + sp.w, line(start: (0pt, 0pt), end: (0pt, col-hdr-h), stroke: 0.35pt + th.grid))
                 }
               }
-              // Pass 3: labels
+              // Pass 3: centered/aligned column labels (horizontal or rotated -90deg with reflow)
               for sp in spans {
                 if sp.name != "" {
+                  let col-align = h-align-of(sp.t-align)
+                  let col-fill = if sp.t-color != none { sp.t-color } else { tone-color(sp.tone) }
+                  let lbl-content = text(
+                    size: 5.4pt,
+                    weight: font-weight-of(sp.t-style, "medium"),
+                    style: font-style-of(sp.t-style),
+                    fill: col-fill,
+                  )[#sp.name]
                   if sp.horiz {
                     place(
-                      bottom + left,
+                      top + left,
                       dx: sp.x,
                       box(
                         width: sp.w,
                         height: col-hdr-h,
-                        inset: (x: 1pt, bottom: 1.5pt),
-                        align(center + bottom, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name]),
+                        inset: (x: 1.5pt, bottom: 1.5pt),
+                        align(col-align + bottom, lbl-content),
                       ),
                     )
                   } else {
                     place(
-                      bottom + left,
-                      dx: sp.x + sp.w / 2 - 2.4pt,
-                      dy: -1.5pt,
-                      rotate(-90deg, origin: bottom + left, reflow: false, {
-                        box(width: col-hdr-h - 2mm, text(size: 5.4pt, weight: "medium", fill: tone-color(sp.tone))[#sp.name])
-                      }),
+                      top + left,
+                      dx: sp.x,
+                      box(
+                        width: sp.w,
+                        height: col-hdr-h,
+                        inset: (x: 0.5pt, bottom: 2pt),
+                        align(col-align + bottom, rotate(-90deg, reflow: true, lbl-content)),
+                      ),
                     )
                   }
                 }
@@ -450,7 +496,9 @@
           } else {
             none
           }
-          let rc = tone-color(r.tone)
+          let rc = if r.at("text_color", default: none) != none { rgb(r.text_color) } else { tone-color(r.tone) }
+          let r-align = h-align-of(r.at("text_align", default: "left"))
+          let r-st = r.at("text_style", default: "normal")
           let top-stroke = border-stroke(r.at("border_top", default: none), none)
           let bot-stroke = border-stroke(r.at("border_bottom", default: none), 0.3pt + th.grid)
 
@@ -475,17 +523,30 @@
               }
               if label-w > 0mm {
                 place(
-                  left + horizon,
-                  dx: 0.5pt,
-                  {
-                    if r.label != "" {
-                      text(size: 5.7pt, weight: "semibold", fill: rc)[#r.label]
-                    }
-                    if r.sublabel != "" {
-                      h(2pt)
-                      text(size: 4.9pt, fill: if r.shaded { rc } else { th.muted })[#r.sublabel]
-                    }
-                  },
+                  top + left,
+                  box(
+                    width: label-w,
+                    height: row-h,
+                    inset: (x: 1pt),
+                    align(r-align + horizon, {
+                      if r.label != "" {
+                        text(
+                          size: 5.7pt,
+                          weight: font-weight-of(r-st, "semibold"),
+                          style: font-style-of(r-st),
+                          fill: rc,
+                        )[#r.label]
+                      }
+                      if r.sublabel != "" {
+                        h(2pt)
+                        text(
+                          size: 4.9pt,
+                          style: font-style-of(r-st),
+                          fill: if r.shaded or r.at("text_color", default: none) != none { rc } else { th.muted },
+                        )[#r.sublabel]
+                      }
+                    }),
+                  ),
                 )
               }
               // Pass 2: thin vertical dividers
