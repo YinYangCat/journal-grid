@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v28";
+const STORAGE_KEY = "journalgen:yaml:v29";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
@@ -882,7 +882,16 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   }
 };
 
-const initialYaml = localStorage.getItem(STORAGE_KEY) ?? fullPresetYaml;
+const initialYaml = (() => {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved) return fullPresetYaml;
+  try {
+    resolveConfig(parseYaml(saved, { merge: true }) as DeepPartial<JournalConfig>);
+    return saved;
+  } catch {
+    return fullPresetYaml;
+  }
+})();
 
 // Resizable left & right panes (persisted in localStorage; middle preview never resizes side panes)
 (() => {

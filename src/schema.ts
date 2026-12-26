@@ -1587,6 +1587,11 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
   }
 
   const preset: PaperPreset = raw.paper?.preset ?? "slim-tall";
+  if (preset !== "custom" && !(preset in PAPER_PRESETS)) {
+    throw new Error(
+      `Invalid paper.preset: "${String(preset)}". Expected one of: ${Object.keys(PAPER_PRESETS).join(", ")}, custom.`,
+    );
+  }
   const presetDims = preset === "custom" ? PAPER_PRESETS["slim-tall"] : PAPER_PRESETS[preset];
   const widthMm = raw.paper?.width_mm ?? presetDims.width_mm;
   const heightMm = raw.paper?.height_mm ?? presetDims.height_mm;
