@@ -123,7 +123,7 @@ pages:
               table:
                 rows:
                   group_header:
-                    height: 5mm
+                    height: 3mm
                     x_align: 0.5
                     y_align: 0.25
                     font_size: 5.4
@@ -131,7 +131,7 @@ pages:
                     border:
                       bottom: thick
                   col_header:
-                    height: 17mm
+                    height: 10mm
                     x_align: 0.5
                     y_align: 0.92
                     font_size: 5.4
@@ -139,14 +139,19 @@ pages:
                     border:
                       bottom: thin
                   days_of_month:
+                    y_align: 0.5
                 columns:
                   day:
-                    width: 11mm
+                    width: 8mm
                     text: "{{day}} {{weekday}}"
                     font_size: 5.6
                     text_style: bold
                     border:
                       left: none
+                      right:
+                        style: dashed
+                        weight: thin
+                      bottom: thin
                     rows:
                       group_header:
                         border:
@@ -250,9 +255,9 @@ pages:
               font_size: 5.8
               text_style: bold
               text_color: muted
-            - height: 34mm
+            - height: 28mm
               table:
-                rows: 4
+                rows: 3
                 columns: 1
                 border:
                   bottom: thin
@@ -263,12 +268,10 @@ pages:
                   stroke: rule_line
                   x_align: 0
                   y_align: 0.5
-            - height: 5mm
-              margin:
-                top: 3mm
+            - height: 8mm
               text: "NOTES & REFLECTION"
               x_align: 0
-              y_align: 0.9
+              y_align: 0.75
               font_size: 5.8
               text_style: bold
               text_color: muted
@@ -297,11 +300,9 @@ pages:
                 fill: month_calendar
                 half: left
             - height: 5mm
-              margin:
-                top: 2.5mm
               text: "MONTHLY NOTES"
               x_align: 0
-              y_align: 0.9
+              y_align: 0.6
               font_size: 5.8
               text_style: bold
               text_color: muted
@@ -336,11 +337,9 @@ pages:
                 fill: month_calendar
                 half: right
             - height: 5mm
-              margin:
-                top: 2.5mm
               text: "MONTHLY NOTES"
               x_align: 0
-              y_align: 0.9
+              y_align: 0.6
               font_size: 5.8
               text_style: bold
               text_color: muted
@@ -396,8 +395,8 @@ pages:
                         font_size: 9.5
                         text_style: bold
                       - text: "{{weekday_upper}}"
-                        x_align: 0
-                        y_align: 0.55
+                        x_align: 0.2
+                        y_align: 0.4
                         margin:
                           left: 0.6mm
                         font_size: 5.5
@@ -455,41 +454,41 @@ pages:
                     height: 24mm
                     x_align: 1
                     y_align: 0
-                    margin: 2mm
+                    # margin: 2mm
                     bg_color: "#FFFFFF"
 
-  - name: Notes
-    count: 2
-    page:
-      rows:
-        - height: 9mm
-          border:
-            bottom: thin
-          texts:
-            - text: "Notes"
-              x_align: 0
-              y_align: 1
-              margin:
-                bottom: 1.5pt
-              font_size: 9.5
-              text_style: bold
-            - text: "{{page_index}} / {{page_total}}"
-              x_align: 0.78
-              y_align: 1
-              margin:
-                bottom: 1.5pt
-              font_size: 6.5
-              text_color: muted
-            - text: "Overview"
-              x_align: 1
-              y_align: 1
-              margin:
-                bottom: 1.5pt
-              font_size: 6
-              text_color: muted
-              link_to: overview
-        - height: 1fr
-          margin:
-            top: 2.5mm
-          pattern: square
-          border: thin
+  # - name: Notes
+  #   count: 2
+  #   page:
+  #     rows:
+  #       - height: 9mm
+  #         border:
+  #           bottom: thin
+  #         texts:
+  #           - text: "Notes"
+  #             x_align: 0
+  #             y_align: 1
+  #             margin:
+  #               bottom: 1.5pt
+  #             font_size: 9.5
+  #             text_style: bold
+  #           - text: "{{page_index}} / {{page_total}}"
+  #             x_align: 0.78
+  #             y_align: 1
+  #             margin:
+  #               bottom: 1.5pt
+  #             font_size: 6.5
+  #             text_color: muted
+  #           - text: "Overview"
+  #             x_align: 1
+  #             y_align: 1
+  #             margin:
+  #               bottom: 1.5pt
+  #             font_size: 6
+  #             text_color: muted
+  #             link_to: overview
+  #       - height: 1fr
+  #         margin:
+  #           top: 2.5mm
+  #         pattern: square
+  #         border: thin
