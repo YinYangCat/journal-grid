@@ -309,11 +309,8 @@ function renderIcsList(): void {
     };
 
     colorPair.append(
-      makeColorPicker("bg", cal.bg_color, (hex) => {
+      makeColorPicker("color", cal.bg_color, (hex) => {
         cal.bg_color = hex;
-      }),
-      makeColorPicker("fg", cal.text_color, (hex) => {
-        cal.text_color = hex;
       }),
     );
 
