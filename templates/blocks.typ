@@ -40,19 +40,19 @@
 }
 
 // Fast vector grid via Typst tiling() — 1 rectangle primitive per block.
-#let draw-grid(pitch-mm: 3.55, style: "square", border: true, th: none) = {
-  let pitch = pitch-mm * 1mm
+#let draw-grid(spacing-mm: 3.55, style: "square", border: true, th: none) = {
+  let step = spacing-mm * 1mm
   let fill-pat = if style == "square" {
-    tiling(size: (pitch, pitch), {
-      place(bottom + left, line(length: pitch, stroke: 0.3pt + th.grid))
-      place(top + right, line(start: (0pt, 0pt), end: (0pt, pitch), stroke: 0.3pt + th.grid))
+    tiling(size: (step, step), {
+      place(bottom + left, line(length: step, stroke: 0.3pt + th.grid))
+      place(top + right, line(start: (0pt, 0pt), end: (0pt, step), stroke: 0.3pt + th.grid))
     })
   } else if style == "lined" {
-    tiling(size: (pitch, pitch), {
-      place(bottom + left, line(length: pitch, stroke: 0.35pt + th.grid))
+    tiling(size: (step, step), {
+      place(bottom + left, line(length: step, stroke: 0.35pt + th.grid))
     })
   } else if style == "dot" {
-    tiling(size: (pitch, pitch), {
+    tiling(size: (step, step), {
       place(center + horizon, circle(radius: 0.35pt, fill: th.rule))
     })
   } else {
@@ -131,7 +131,7 @@
           text(size: 6.5pt, fill: th.muted)[#node.date_range_label]
           v(2pt)
           text(size: 6pt, fill: th.muted)[
-            #plan.paper.width_mm × #plan.paper.height_mm mm · #plan.grid.pitch_mm mm #plan.grid.style
+            #plan.paper.width_mm × #plan.paper.height_mm mm · #plan.grid.spacing_mm mm #plan.grid.style
           ]
         })
       }
@@ -375,7 +375,7 @@
         ..if node.title != "" {
           (text(size: 5.8pt, weight: "semibold", fill: th.muted)[#node.title],)
         } else { () },
-        draw-grid(pitch-mm: node.pitch_mm, style: node.style, border: node.border, th: th),
+        draw-grid(spacing-mm: node.spacing_mm, style: node.style, border: node.border, th: th),
       )
     })
   }

@@ -130,7 +130,7 @@ export type ResolvedNode =
       size: ParsedSize;
       title: string;
       style: GridStyle;
-      pitch_mm: number;
+      spacing_mm: number;
       border: boolean;
     };
 
@@ -522,7 +522,7 @@ function resolveNode(node: LayoutNodeConfig, ctx: ExpandContext): ResolvedNode {
         size,
         title: interpolate(b.title ?? "", ctx),
         style: b.style ?? ctx.config.grid.style,
-        pitch_mm: b.pitch_mm ?? ctx.config.grid.pitch_mm,
+        spacing_mm: b.spacing_mm ?? b.pitch_mm ?? ctx.config.grid.spacing_mm,
         border: b.border ?? true,
       };
     }

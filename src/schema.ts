@@ -33,7 +33,7 @@ export interface PaperConfig {
 
 export interface GridConfig {
   style: GridStyle;
-  pitch_mm: number;
+  spacing_mm: number;
 }
 
 export interface ThemeConfig {
@@ -81,7 +81,8 @@ export interface LeafBlockConfig {
   blank_cols?: number;
   rows?: number; // for checklist
   style?: GridStyle; // for grid
-  pitch_mm?: number; // for grid
+  spacing_mm?: number; // for grid
+  pitch_mm?: number; // legacy alias for spacing_mm
   border?: boolean; // for grid
 }
 
@@ -417,8 +418,9 @@ function validateNodeList(
     if (blockType === "grid" && raw.style !== undefined && !VALID_GRID_STYLES.has(raw.style as GridStyle)) {
       throw new Error(`Invalid config: invalid "${nodeField}.style" ${JSON.stringify(raw.style)}.`);
     }
-    if (blockType === "grid" && raw.pitch_mm !== undefined) {
-      assertPositiveNumber(raw.pitch_mm, `${nodeField}.pitch_mm`);
+    if (blockType === "grid" && (raw.spacing_mm !== undefined || raw.pitch_mm !== undefined)) {
+      const val = raw.spacing_mm ?? raw.pitch_mm;
+      assertPositiveNumber(val, `${nodeField}.spacing_mm`);
     }
     if (blockType === "yearly_grid" && raw.columns !== undefined) {
       const cols = assertPositiveNumber(raw.columns, `${nodeField}.columns`);
@@ -734,7 +736,11 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     throw new Error(`Invalid config: invalid "grid.style" "${String(gridStyle)}".`);
   }
 
-  const pitchMm = assertPositiveNumber(raw.grid?.pitch_mm ?? 3.55, "grid.pitch_mm");
+  const rawGrid = raw.grid as (DeepPartial<GridConfig> & { pitch_mm?: number }) | undefined;
+  const spacingMm = assertPositiveNumber(
+    rawGrid?.spacing_mm ?? rawGrid?.pitch_mm ?? 3.55,
+    "grid.spacing_mm",
+  );
 
   const theme: ThemeConfig = {
     font_family: raw.theme?.font_family ?? DEFAULT_THEME.font_family,
@@ -784,7 +790,7 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
     },
     grid: {
       style: gridStyle,
-      pitch_mm: pitchMm,
+      spacing_mm: spacingMm,
     },
     theme,
     goodnotes,

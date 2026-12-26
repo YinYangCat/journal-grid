@@ -11,7 +11,7 @@ paper:
 
 grid:
   style: square
-  pitch_mm: 3.55
+  spacing_mm: 3.55
 
 theme:
   accent: "#B84A39"
