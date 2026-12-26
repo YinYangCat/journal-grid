@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JournalGen — YAML Journal Workbench</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-badge">JG</span>
+        <span class="brand-name">JournalGen</span>
+        <span class="sep">/</span>
+        <select id="preset-select" class="select" title="Load preset">
+          <option value="pilot">1-Month Pilot (All Modules)</option>
+          <option value="full">Hobonichi Weeks (Full Year)</option>
+        </select>
+        <button id="reset-btn" class="btn btn-ghost" title="Reset editor to selected preset">Reset</button>
+      </div>
+      <div class="topbar-right">
+        <label class="toggle" title="Preview only the first month while editing for instant updates">
+          <span>Preview:</span>
+          <select id="scope-select" class="select select-sm">
+            <option value="sample" selected>Sample (1st month)</option>
+            <option value="full">Full range</option>
+          </select>
+        </label>
+        <label class="toggle">
+          <input id="auto-toggle" type="checkbox" checked />
+          <span>Auto</span>
+        </label>
+        <span id="status-pill" class="status-pill">Loading Typst WASM…</span>
+      </div>
+    </header>
+
+    <main class="workbench">
+      <section class="pane pane-editor">
+        <div id="editor-host" class="editor-host"></div>
+        <div class="editor-footer">
+          <button id="generate-btn" class="btn btn-primary">
+            Generate <kbd>Ctrl ↵</kbd>
+          </button>
+          <button id="download-yaml-icon" class="btn btn-icon" title="Download config.yaml">
+            YAML ↓
+          </button>
+        </div>
+      </section>
+
+      <section class="pane pane-preview">
+        <div class="preview-toolbar">
+          <div class="toolbar-group">
+            <button id="zoom-out" class="btn btn-ghost btn-sm" title="Zoom out">−</button>
+            <span id="zoom-label" class="toolbar-label">100%</span>
+            <button id="zoom-in" class="btn btn-ghost btn-sm" title="Zoom in">+</button>
+            <button id="zoom-reset" class="btn btn-ghost btn-sm" title="Reset zoom">Reset</button>
+          </div>
+          <div class="toolbar-group">
+            <span id="page-meta" class="toolbar-label">—</span>
+          </div>
+        </div>
+        <div id="preview-stage" class="preview-stage">
+          <div id="svg-container" class="svg-container"></div>
+        </div>
+        <div id="error-bar" class="error-bar hidden"></div>
+      </section>
+
+      <aside class="pane pane-outputs">
+        <div class="panel-section">
+          <h2 class="panel-title">Outputs</h2>
+          <div class="output-list">
+            <button id="dl-pdf" class="output-row">
+              <span class="output-name">journal.pdf</span>
+              <span class="output-action" id="dl-pdf-status">Full PDF ↓</span>
+            </button>
+            <button id="dl-yaml" class="output-row">
+              <span class="output-name">config.yaml</span>
+              <span class="output-action">↓</span>
+            </button>
+            <button id="dl-plan" class="output-row">
+              <span class="output-name">plan.json</span>
+              <span class="output-action">↓</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section panel-grow">
+          <h2 class="panel-title">
+            Structure <span id="spread-count" class="panel-badge">0</span>
+          </h2>
+          <ul id="spread-list" class="spread-list"></ul>
+        </div>
+      </aside>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
