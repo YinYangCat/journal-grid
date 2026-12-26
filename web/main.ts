@@ -230,6 +230,72 @@ function triggerPdfDownload(): void {
   worker.postMessage(req);
 }
 
+function mountSeparatedPages(rawSvg: string): void {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawSvg, "image/svg+xml");
+  const rootSvg = doc.querySelector("svg");
+  if (!rootSvg) {
+    svgContainer.innerHTML = rawSvg;
+    return;
+  }
+
+  const pageGroups = Array.from(rootSvg.querySelectorAll("g.typst-page"));
+  if (pageGroups.length === 0) {
+    svgContainer.innerHTML = rawSvg;
+    return;
+  }
+
+  const svgNs = "http://www.w3.org/2000/svg";
+  const frag = document.createDocumentFragment();
+
+  // Keep shared <defs> and <style> once in a zero-size SVG so symbol IDs resolve cleanly.
+  const sharedSvg = document.createElementNS(svgNs, "svg");
+  sharedSvg.setAttribute("class", "typst-shared-defs");
+  sharedSvg.setAttribute("width", "0");
+  sharedSvg.setAttribute("height", "0");
+  sharedSvg.setAttribute("aria-hidden", "true");
+  for (const el of Array.from(rootSvg.children)) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "defs" || tag === "style") {
+      sharedSvg.appendChild(document.importNode(el, true));
+    }
+  }
+  frag.appendChild(sharedSvg);
+
+  const fallbackW = Number(rootSvg.getAttribute("data-width") ?? rootSvg.getAttribute("width")) || 266.46;
+  const fallbackH =
+    (Number(rootSvg.getAttribute("data-height") ?? rootSvg.getAttribute("height")) || 532.91 * pageGroups.length) /
+    pageGroups.length;
+
+  pageGroups.forEach((group, idx) => {
+    const pw = Number(group.getAttribute("data-page-width")) || fallbackW;
+    const ph = Number(group.getAttribute("data-page-height")) || fallbackH;
+
+    const card = document.createElement("div");
+    card.className = "page-card";
+
+    const badge = document.createElement("div");
+    badge.className = "page-label";
+    badge.textContent = `Page ${idx + 1} / ${pageGroups.length}`;
+
+    const pageSvg = document.createElementNS(svgNs, "svg");
+    pageSvg.setAttribute("class", "typst-doc page-sheet");
+    pageSvg.setAttribute("viewBox", `0 0 ${pw} ${ph}`);
+    pageSvg.setAttribute("width", `${pw}`);
+    pageSvg.setAttribute("height", `${ph}`);
+
+    const cloned = document.importNode(group, true) as SVGGElement;
+    cloned.removeAttribute("transform");
+    pageSvg.appendChild(cloned);
+
+    card.append(badge, pageSvg);
+    frag.appendChild(card);
+  });
+
+  svgContainer.innerHTML = "";
+  svgContainer.appendChild(frag);
+}
+
 worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   const res = event.data;
 
@@ -246,7 +312,7 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
 
   if (res.kind === "svg") {
     if (res.id !== latestPreviewReqId) return;
-    svgContainer.innerHTML = res.svg;
+    mountSeparatedPages(res.svg);
     showError(null);
     const scopeTag = scopeSelect.value === "sample" ? "sample" : "full";
     const totalUnits = lastFullPlan?.units.length ?? 0;

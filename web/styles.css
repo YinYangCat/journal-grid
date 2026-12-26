@@ -258,15 +258,39 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 28px;
+  padding-bottom: 48px;
 }
 
-.svg-container svg {
+.typst-shared-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.page-label {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.svg-container svg.page-sheet {
   display: block;
   max-width: none;
   background: #ffffff;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  border-radius: 2px;
+  border: 1px solid #3c4250;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  border-radius: 3px;
 }
 
 .error-bar {
