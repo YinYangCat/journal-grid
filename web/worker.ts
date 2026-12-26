@@ -8,7 +8,7 @@ import {
 import compilerWasmUrl from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url";
 import rendererWasmUrl from "@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm?url";
 
-import blocksTyp from "../templates/blocks.typ?raw";
+import tableTyp from "../templates/table.typ?raw";
 import mainTyp from "../templates/main.typ?raw";
 
 const FORMAT_VECTOR = 0;
@@ -40,7 +40,7 @@ async function ensureReady(
     });
 
     compiler.addSource("/main.typ", mainTyp);
-    compiler.addSource("/blocks.typ", blocksTyp);
+    compiler.addSource("/table.typ", tableTyp);
 
     const renderer = createTypstRenderer();
     await renderer.init({

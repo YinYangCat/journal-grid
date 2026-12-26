@@ -18,7 +18,7 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v12";
+const STORAGE_KEY = "journalgen:yaml:v13";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
@@ -26,44 +26,39 @@ const PRESETS: Record<string, string> = {
 
 const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> = [
   {
-    label: "grid",
-    title: "Empty square/dot/lined/blank grid block",
-    snippet: `- block: grid\n  title: NOTES\n  style: dot # square | dot | lined | blank\n  size: 1fr\n`,
+    label: "header row",
+    title: "Table row styled as a page header with flush [0, 1] texts",
+    snippet: `- height: 9mm\n  border: { bottom: thin }\n  texts:\n    - { text: "{{month_name}} {{year}}", x_align: 0, y_align: 1, margin: { bottom: 1.5pt }, font_size: 9.5, text_style: bold }\n    - { text: "Overview", x_align: 1, y_align: 1, margin: { bottom: 1.5pt }, font_size: 6, text_color: muted, link_to: overview }\n`,
+  },
+  {
+    label: "grid cell",
+    title: "Patterned note cell (square | dot | lined | blank)",
+    snippet: `- height: 1fr\n  pattern: square # square | dot | lined | blank\n  border: thin\n`,
   },
   {
     label: "checklist",
-    title: "Checkboxes with ruled lines",
-    snippet: `- block: checklist\n  title: PRIORITIES\n  rows: 4\n  size: 36mm\n`,
+    title: "N-row table with bottom borders and checkbox glyph",
+    snippet: `- height: 36mm\n  table:\n    rows: 4\n    columns: 1\n    border: { bottom: thin }\n    text: "☐"\n    x_align: 0\n    y_align: 0.5\n    text_color: muted\n`,
   },
   {
-    label: "row",
-    title: "Horizontal split container",
-    snippet: `- row: true\n  size: 30mm\n  gap: 4mm\n  items:\n    - block: grid\n      style: dot\n      size: 1fr\n    - block: grid\n      style: lined\n      size: 1fr\n`,
+    label: "tracker",
+    title: "Monthly tracker table with Ergogen-style columns & cell overrides",
+    snippet: `- height: 1fr\n  table:\n    rows: days_of_month\n    columns:\n      Good Habits:\n        border: { right: thick }\n        columns:\n          Sleep:\n            width: 2\n            label: horizontal\n          Ran: { label: vertical }\n      Bad Habits:\n        columns:\n          Scroll: { label: vertical }\n`,
   },
   {
-    label: "header",
-    title: "Page header with optional links/badge",
-    snippet: `- block: header\n  title: "{{month_short}} {{year}}"\n  link_to: overview\n`,
-  },
-  {
-    label: "table (month)",
-    title: "Monthly tracker table with nested columns, explicit borders & labels",
-    snippet: `- block: table\n  rows: days_of_month\n  size: 1fr\n  columns:\n    - name: Good Habits\n      label: vertical\n      border: { right: thick }\n      columns:\n        - name: Sleep\n          width: 2\n          label: horizontal\n        - Exercise\n    - name: Bad Habits\n      label: vertical\n      columns:\n        - Late Night\n`,
-  },
-  {
-    label: "table (log)",
-    title: "Custom blank log table (works on any page)",
-    snippet: `- block: table\n  rows: 8\n  size: 48mm\n  columns:\n    - name: Date\n      width: 1\n    - name: Item\n      width: 4\n    - name: Value\n      width: 2\n`,
+    label: "log table",
+    title: "Custom multi-column log table",
+    snippet: `- height: 48mm\n  table:\n    rows: 8\n    columns:\n      Date: { width: 1 }\n      Item: { width: 4 }\n      Value: { width: 2 }\n`,
   },
   {
     label: "week_days",
-    title: "7 horizontal day rows (inside weekly)",
-    snippet: `- block: week_days\n  size: 1fr\n`,
+    title: "7-day weekly table (inside weekly repeat)",
+    snippet: `- height: 1fr\n  table:\n    preset: week_days\n`,
   },
   {
     label: "mini_calendar",
-    title: "Compact month calendar (inside weekly)",
-    snippet: `- block: mini_calendar\n  size: 32mm\n`,
+    title: "Floating mini-calendar nested table (inside weekly repeat)",
+    snippet: `- table:\n    preset: mini_calendar\n    width: 32mm\n    height: 24mm\n    x_align: 1\n    y_align: 0\n    margin: 2mm\n    bg_color: "#FFFFFF"\n`,
   },
 ];
 
@@ -190,26 +185,32 @@ function buildSamplePlan(fullCfg: JournalConfig, fullPlan: JournalPlan): Journal
     ),
   });
 
-  // Preserve the full date range's months on any yearly_overview block so Overview always reflects the real range!
-  const fullYearlyMonths = fullPlan.units
-    .flatMap((u) => [...(u.page ?? []), ...(u.left ?? []), ...(u.right ?? [])])
-    .find((n) => n.kind === "yearly_overview");
-
-  if (fullYearlyMonths && fullYearlyMonths.kind === "yearly_overview") {
-    for (const u of samplePlan.units) {
-      for (const list of [u.page, u.left, u.right]) {
-        if (!list) continue;
-        for (const n of list) {
-          if (n.kind === "yearly_overview") {
-            n.months = fullYearlyMonths.months.map((mo) => ({
-              ...mo,
-              target_anchor: null,
-            }));
-            n.legend = fullYearlyMonths.legend;
+  // Preserve the full date range's Overview unit so Sample preview still shows all 12 months + legend.
+  const fullOverview = fullPlan.units.find((u) => u.anchor === "overview");
+  const sampleOverview = samplePlan.units.find((u) => u.anchor === "overview");
+  if (fullOverview && sampleOverview) {
+    const validAnchors = new Set(samplePlan.units.map((u) => u.anchor));
+    const cloneAndStrip = <T,>(obj: T): T => {
+      const cloned = structuredClone(obj);
+      const walk = (node: unknown): void => {
+        if (!node || typeof node !== "object") return;
+        const rec = node as Record<string, unknown>;
+        if (rec.kind === "text" && typeof rec.link_anchor === "string" && !validAnchors.has(rec.link_anchor)) {
+          rec.link_anchor = null;
+        }
+        if (Array.isArray(rec.children)) rec.children.forEach(walk);
+        if (Array.isArray(rec.cells)) {
+          for (const row of rec.cells) {
+            if (Array.isArray(row)) row.forEach(walk);
           }
         }
-      }
-    }
+      };
+      walk(cloned);
+      return cloned;
+    };
+    if (fullOverview.page) sampleOverview.page = cloneAndStrip(fullOverview.page);
+    if (fullOverview.left) sampleOverview.left = cloneAndStrip(fullOverview.left);
+    if (fullOverview.right) sampleOverview.right = cloneAndStrip(fullOverview.right);
   }
 
   return samplePlan;
