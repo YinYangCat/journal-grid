@@ -88,7 +88,10 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         throw new Error(diag);
       }
 
-      const svg = await renderer.renderSvg({ vectorData: compiled.result });
+      const svg = await renderer.renderSvg({
+        format: "vector",
+        artifactContent: compiled.result,
+      });
       const res: WorkerResponse = {
         id: req.id,
         kind: "svg",
