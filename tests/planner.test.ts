@@ -193,7 +193,8 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   const ghText = trackerTbl.cells[0]![1]!.children[0] as ResolvedTextItem;
   assert.equal(ghText.text, "GOOD HABITS");
   assert.equal(ghText.y_align, 0.2);
-  assert.equal(trackerTbl.cells[0]![1]!.border.right, "thick");
+  assert.equal(trackerTbl.cells[0]![1]!.border.right.style, "solid");
+  assert.equal(trackerTbl.cells[0]![1]!.border.right.weight_pt, 0.9);
 
   // Row 1: col_header (Sleep horizontal rotate=0, Ran inherits rotate=-90 from col_header row)
   assert.equal((trackerTbl.cells[1]![1]!.children[0] as ResolvedTextItem).rotate, 0);
@@ -207,7 +208,8 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal(sleepText.text, "8.5");
   assert.equal(sleepText.x_align, 0.5);
   assert.equal(sleepText.text_color, "#B84A39");
-  assert.equal(sleepText.text_style, "bold");
+  assert.equal(sleepText.font_weight, "bold");
+  assert.equal(sleepText.font_style, "normal");
 
   // Row 3: Day 2 (Saturday) — sleep keeps explicit column bg_color "#FAFAFA" over weekend shading
   const sleepDay2 = trackerTbl.cells[3]![1]!;
@@ -447,6 +449,50 @@ test("square and circle shape objects render inside cells with [0,1] alignment a
 
   const plan = buildJournalPlan(cfg);
   const pages = compilePlanToPdf(plan, "shapes");
+  assert.equal(pages, 1);
+});
+
+test("border style+weight+color and decoupled font_weight+font_style compile cleanly in Typst", () => {
+  const cfg = resolveConfig({
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
+    pages: [
+      {
+        name: "Styled",
+        page: {
+          rows: [
+            {
+              height: "20mm",
+              border: {
+                bottom: { style: "dashed", weight: "1pt", color: "accent" },
+              },
+              texts: [
+                {
+                  text: "Semibold Italic",
+                  font_weight: "semibold",
+                  font_style: "italic",
+                  font_size: 9,
+                  x_align: 0,
+                  y_align: 0.5,
+                },
+                {
+                  text: "Light 300",
+                  font_weight: 300,
+                  font_style: "normal",
+                  font_size: 8,
+                  x_align: 1,
+                  y_align: 0.5,
+                },
+              ],
+            },
+            { height: "1fr", pattern: "square", border: "thin" },
+          ],
+        },
+      },
+    ],
+  });
+
+  const plan = buildJournalPlan(cfg);
+  const pages = compilePlanToPdf(plan, "border-font-weight");
   assert.equal(pages, 1);
 });
 

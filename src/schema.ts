@@ -5,7 +5,51 @@ export type GridStyle = "square" | "dot" | "lined" | "blank";
 
 export type PageScope = "any" | "monthly" | "weekly";
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
-export type BorderStyle = "none" | "thin" | "thick" | "dotted";
+export type FontStyle = "normal" | "italic";
+export type FontWeightName =
+  | "thin"
+  | "extralight"
+  | "light"
+  | "regular"
+  | "medium"
+  | "semibold"
+  | "bold"
+  | "extrabold"
+  | "black";
+export type FontWeight = FontWeightName | number; // 100..900
+
+export type BorderLineStyle = "none" | "solid" | "dashed" | "dotted";
+export type BorderShorthand = "none" | "thin" | "thick" | "dotted" | "dashed";
+
+export interface BorderEdgeObjectConfig {
+  style?: BorderLineStyle;
+  weight?: MarginValue | "thin" | "thick"; // pt/mm or "thin"/"thick"
+  color?: string; // hex or theme token
+}
+
+export type BorderEdgeConfig = BorderShorthand | BorderEdgeObjectConfig;
+
+export interface ResolvedBorderEdge {
+  style: BorderLineStyle;
+  weight_pt: number;
+  color: string | null;
+}
+
+export interface ResolvedBorder {
+  top: ResolvedBorderEdge;
+  right: ResolvedBorderEdge;
+  bottom: ResolvedBorderEdge;
+  left: ResolvedBorderEdge;
+}
+
+export type BorderConfig =
+  | BorderEdgeConfig
+  | {
+      top?: BorderEdgeConfig;
+      right?: BorderEdgeConfig;
+      bottom?: BorderEdgeConfig;
+      left?: BorderEdgeConfig;
+    };
 export type TableFill =
   | "months"
   | "calendar_legend"
@@ -38,22 +82,6 @@ export type MarginConfig =
       y?: MarginValue;
       inner?: MarginValue;
       outer?: MarginValue;
-    };
-
-export interface ResolvedBorder {
-  top: BorderStyle;
-  right: BorderStyle;
-  bottom: BorderStyle;
-  left: BorderStyle;
-}
-
-export type BorderConfig =
-  | BorderStyle
-  | {
-      top?: BorderStyle;
-      right?: BorderStyle;
-      bottom?: BorderStyle;
-      left?: BorderStyle;
     };
 
 export interface PaperConfig {
@@ -127,7 +155,9 @@ export interface TextItemConfig {
   y_align?: number; // [0, 1]
   margin?: MarginConfig;
   text_color?: string; // hex or theme key ("ink"|"muted"|"accent"|"saturday_accent")
-  text_style?: TextStyle;
+  text_style?: TextStyle; // shorthand for font_weight + font_style
+  font_weight?: FontWeight; // "regular" | "medium" | "semibold" | "bold" | 100..900
+  font_style?: FontStyle; // "normal" | "italic"
   font_size?: number; // pt
   rotate?: number; // degrees
   bg_color?: string; // pill background hex
@@ -169,6 +199,8 @@ export interface CellConfig {
   y_align?: number;
   text_color?: string;
   text_style?: TextStyle;
+  font_weight?: FontWeight;
+  font_style?: FontStyle;
   font_size?: number;
   rotate?: number;
 
@@ -212,6 +244,8 @@ export interface TableColumnObjectConfig {
   y_align?: number;
   text_color?: string;
   text_style?: TextStyle;
+  font_weight?: FontWeight;
+  font_style?: FontStyle;
   font_size?: number;
   rotate?: number;
   text?: string;
@@ -247,6 +281,8 @@ export interface TableConfig {
   border?: BorderConfig;
   text_color?: string;
   text_style?: TextStyle;
+  font_weight?: FontWeight;
+  font_style?: FontStyle;
   font_size?: number;
   rotate?: number;
   text?: string;
@@ -367,8 +403,8 @@ export const DEFAULT_THEME: ThemeConfig = {
   muted: "#7A7770",
   accent: "#B84A39",
   saturday_accent: "#466982",
-  grid_line: "#DDDAD3",
-  rule_line: "#BDB8AE",
+  grid_line: "#C9C4BA",
+  rule_line: "#B0AAA0",
   surface: "#FFFFFF",
   weekend_tint: "#F7F5F0",
 };
@@ -417,8 +453,21 @@ const DIM_RE = /^(\d+(?:\.\d+)?)(mm|%)$/;
 const LEN_RE = /^(\d+(?:\.\d+)?)(mm|pt)$/;
 const TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
-const VALID_BORDER_STYLES = new Set<BorderStyle>(["none", "thin", "thick", "dotted"]);
+const VALID_BORDER_LINE_STYLES = new Set<BorderLineStyle>(["none", "solid", "dashed", "dotted"]);
+const VALID_BORDER_SHORTHANDS = new Set<BorderShorthand>(["none", "thin", "thick", "dotted", "dashed"]);
 const VALID_TEXT_STYLES = new Set<TextStyle>(["normal", "bold", "italic", "bold_italic"]);
+const VALID_FONT_STYLES = new Set<FontStyle>(["normal", "italic"]);
+const VALID_FONT_WEIGHT_NAMES = new Set<FontWeightName>([
+  "thin",
+  "extralight",
+  "light",
+  "regular",
+  "medium",
+  "semibold",
+  "bold",
+  "extrabold",
+  "black",
+]);
 const VALID_FILLS = new Set<TableFill>([
   "months",
   "calendar_legend",
@@ -525,36 +574,122 @@ export function resolveMarginConfig(
   };
 }
 
+export const NO_BORDER_EDGE: ResolvedBorderEdge = { style: "none", weight_pt: 0, color: null };
+export const THIN_BORDER_EDGE: ResolvedBorderEdge = { style: "solid", weight_pt: 0.35, color: null };
+export const THICK_BORDER_EDGE: ResolvedBorderEdge = { style: "solid", weight_pt: 0.9, color: null };
+
+export function parseWeightPt(raw: MarginValue | "thin" | "thick", fieldPath: string): number {
+  if (raw === "thin") return 0.35;
+  if (raw === "thick") return 0.9;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) throw new Error(`${fieldPath} must be >= 0.`);
+    return raw; // plain number on weight is pt
+  }
+  const mm = parseLengthMm(raw, fieldPath);
+  return (mm * 72) / 25.4;
+}
+
+export function resolveBorderEdge(
+  raw: BorderEdgeConfig | undefined,
+  fieldPath: string,
+  theme?: ThemeConfig,
+  fallback: ResolvedBorderEdge = NO_BORDER_EDGE,
+): ResolvedBorderEdge {
+  if (raw === undefined) return { ...fallback };
+  if (typeof raw === "string") {
+    if (!VALID_BORDER_SHORTHANDS.has(raw as BorderShorthand)) {
+      throw new Error(`${fieldPath} ("${raw}") must be one of: none, thin, thick, dotted, dashed.`);
+    }
+    if (raw === "none") return { style: "none", weight_pt: 0, color: null };
+    if (raw === "thin") return { style: "solid", weight_pt: 0.35, color: null };
+    if (raw === "thick") return { style: "solid", weight_pt: 0.9, color: theme?.ink ?? null };
+    if (raw === "dotted") return { style: "dotted", weight_pt: 0.35, color: null };
+    return { style: "dashed", weight_pt: 0.4, color: null };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error(`${fieldPath} must be a border shorthand or { style, weight, color }.`);
+  }
+  const style: BorderLineStyle = raw.style ?? (raw.weight !== undefined ? "solid" : fallback.style);
+  if (!VALID_BORDER_LINE_STYLES.has(style)) {
+    throw new Error(`${fieldPath}.style ("${String(style)}") must be none, solid, dashed, or dotted.`);
+  }
+  const weight_pt =
+    raw.weight !== undefined
+      ? parseWeightPt(raw.weight, `${fieldPath}.weight`)
+      : style === "none"
+        ? 0
+        : fallback.weight_pt > 0
+          ? fallback.weight_pt
+          : 0.35;
+  const color =
+    raw.color !== undefined
+      ? (theme ? (resolveColor(raw.color, theme, `${fieldPath}.color`) ?? null) : raw.color)
+      : weight_pt >= 0.7
+        ? (theme?.ink ?? null)
+        : null;
+  return { style, weight_pt, color };
+}
+
 export function resolveBorderConfig(
   raw: BorderConfig | undefined,
   fieldPath: string,
-  fallback: ResolvedBorder = { top: "none", right: "none", bottom: "none", left: "none" },
+  fallback: ResolvedBorder = {
+    top: { ...NO_BORDER_EDGE },
+    right: { ...NO_BORDER_EDGE },
+    bottom: { ...NO_BORDER_EDGE },
+    left: { ...NO_BORDER_EDGE },
+  },
+  theme?: ThemeConfig,
 ): ResolvedBorder {
-  if (raw === undefined) return { ...fallback };
-  if (typeof raw === "string") {
-    if (!VALID_BORDER_STYLES.has(raw as BorderStyle)) {
-      throw new Error(`${fieldPath} ("${raw}") must be one of: none, thin, thick, dotted.`);
-    }
-    const b = raw as BorderStyle;
-    return { top: b, right: b, bottom: b, left: b };
+  if (raw === undefined) {
+    return {
+      top: { ...fallback.top },
+      right: { ...fallback.right },
+      bottom: { ...fallback.bottom },
+      left: { ...fallback.left },
+    };
+  }
+  if (typeof raw === "string" || ("style" in raw || "weight" in raw || "color" in raw)) {
+    const edge = resolveBorderEdge(raw as BorderEdgeConfig, fieldPath, theme);
+    return { top: { ...edge }, right: { ...edge }, bottom: { ...edge }, left: { ...edge } };
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error(`${fieldPath} must be a border style or { top, right, bottom, left }.`);
+    throw new Error(`${fieldPath} must be a border style/object or { top, right, bottom, left }.`);
   }
-  const pick = (side: "top" | "right" | "bottom" | "left"): BorderStyle => {
-    const v = raw[side];
-    if (v === undefined) return fallback[side];
-    if (!VALID_BORDER_STYLES.has(v)) {
-      throw new Error(`${fieldPath}.${side} ("${String(v)}") must be one of: none, thin, thick, dotted.`);
-    }
-    return v;
+  const rec = raw as {
+    top?: BorderEdgeConfig;
+    right?: BorderEdgeConfig;
+    bottom?: BorderEdgeConfig;
+    left?: BorderEdgeConfig;
   };
   return {
-    top: pick("top"),
-    right: pick("right"),
-    bottom: pick("bottom"),
-    left: pick("left"),
+    top: resolveBorderEdge(rec.top, `${fieldPath}.top`, theme, fallback.top),
+    right: resolveBorderEdge(rec.right, `${fieldPath}.right`, theme, fallback.right),
+    bottom: resolveBorderEdge(rec.bottom, `${fieldPath}.bottom`, theme, fallback.bottom),
+    left: resolveBorderEdge(rec.left, `${fieldPath}.left`, theme, fallback.left),
   };
+}
+
+export function validateFontWeight(weight: FontWeight | undefined, fieldPath: string): void {
+  if (weight === undefined) return;
+  if (typeof weight === "number") {
+    if (!Number.isFinite(weight) || weight < 100 || weight > 900) {
+      throw new Error(`${fieldPath} must be between 100 and 900 (or a weight name like "regular", "medium", "bold").`);
+    }
+    return;
+  }
+  if (!VALID_FONT_WEIGHT_NAMES.has(weight)) {
+    throw new Error(
+      `${fieldPath} ("${String(weight)}") must be one of: ${[...VALID_FONT_WEIGHT_NAMES].join(", ")} or 100..900.`,
+    );
+  }
+}
+
+export function validateFontStyle(style: FontStyle | undefined, fieldPath: string): void {
+  if (style === undefined) return;
+  if (!VALID_FONT_STYLES.has(style)) {
+    throw new Error(`${fieldPath} ("${String(style)}") must be "normal" or "italic".`);
+  }
 }
 
 export function validateAlign(value: number | undefined, fieldPath: string): void {
@@ -669,6 +804,8 @@ function validateTextItem(
   if (item.text_style !== undefined && !VALID_TEXT_STYLES.has(item.text_style)) {
     throw new Error(`${fieldPath}.text_style ("${String(item.text_style)}") must be normal, bold, italic, or bold_italic.`);
   }
+  validateFontWeight(item.font_weight, `${fieldPath}.font_weight`);
+  validateFontStyle(item.font_style, `${fieldPath}.font_style`);
   if (item.font_size !== undefined && (typeof item.font_size !== "number" || item.font_size <= 0)) {
     throw new Error(`${fieldPath}.font_size must be a positive number.`);
   }
@@ -701,7 +838,7 @@ function validateColumns(
   const validateColObj = (c: TableColumnObjectConfig, p: string): void => {
     if (c.name !== undefined) validateTokens(c.name, scope, `${p}.name`);
     if (c.width !== undefined) parseTrack(c.width, `${p}.width`);
-    if (c.border !== undefined) resolveBorderConfig(c.border, `${p}.border`);
+    if (c.border !== undefined) resolveBorderConfig(c.border, `${p}.border`, undefined, theme);
     if (c.bg_color !== undefined) resolveColor(c.bg_color, theme, `${p}.bg_color`);
     if (c.pattern !== undefined && !VALID_GRID_STYLES.has(c.pattern)) {
       throw new Error(`${p}.pattern ("${String(c.pattern)}") must be square, dot, lined, or blank.`);
@@ -713,6 +850,8 @@ function validateColumns(
     if (c.text_style !== undefined && !VALID_TEXT_STYLES.has(c.text_style)) {
       throw new Error(`${p}.text_style must be normal, bold, italic, or bold_italic.`);
     }
+    validateFontWeight(c.font_weight, `${p}.font_weight`);
+    validateFontStyle(c.font_style, `${p}.font_style`);
     if (c.font_size !== undefined && (typeof c.font_size !== "number" || c.font_size <= 0)) {
       throw new Error(`${p}.font_size must be positive.`);
     }
@@ -885,11 +1024,13 @@ function validateTable(
   if (tbl.spacing_mm !== undefined && (typeof tbl.spacing_mm !== "number" || tbl.spacing_mm <= 0)) {
     throw new Error(`${fieldPath}.spacing_mm must be > 0.`);
   }
-  if (tbl.border !== undefined) resolveBorderConfig(tbl.border, `${fieldPath}.border`);
+  if (tbl.border !== undefined) resolveBorderConfig(tbl.border, `${fieldPath}.border`, undefined, theme);
   if (tbl.text_color !== undefined) resolveColor(tbl.text_color, theme, `${fieldPath}.text_color`);
   if (tbl.text_style !== undefined && !VALID_TEXT_STYLES.has(tbl.text_style)) {
     throw new Error(`${fieldPath}.text_style must be normal, bold, italic, or bold_italic.`);
   }
+  validateFontWeight(tbl.font_weight, `${fieldPath}.font_weight`);
+  validateFontStyle(tbl.font_style, `${fieldPath}.font_style`);
   if (tbl.font_size !== undefined && (typeof tbl.font_size !== "number" || tbl.font_size <= 0)) {
     throw new Error(`${fieldPath}.font_size must be positive.`);
   }
@@ -931,7 +1072,7 @@ function validateCell(
   if (cell.spacing_mm !== undefined && (typeof cell.spacing_mm !== "number" || cell.spacing_mm <= 0)) {
     throw new Error(`${fieldPath}.spacing_mm must be > 0.`);
   }
-  if (cell.border !== undefined) resolveBorderConfig(cell.border, `${fieldPath}.border`);
+  if (cell.border !== undefined) resolveBorderConfig(cell.border, `${fieldPath}.border`, undefined, theme);
   if (cell.margin !== undefined) resolveMarginConfig(cell.margin, `${fieldPath}.margin`);
   validateAlign(cell.x_align, `${fieldPath}.x_align`);
   validateAlign(cell.y_align, `${fieldPath}.y_align`);
@@ -939,6 +1080,8 @@ function validateCell(
   if (cell.text_style !== undefined && !VALID_TEXT_STYLES.has(cell.text_style)) {
     throw new Error(`${fieldPath}.text_style must be normal, bold, italic, or bold_italic.`);
   }
+  validateFontWeight(cell.font_weight, `${fieldPath}.font_weight`);
+  validateFontStyle(cell.font_style, `${fieldPath}.font_style`);
   if (cell.font_size !== undefined && (typeof cell.font_size !== "number" || cell.font_size <= 0)) {
     throw new Error(`${fieldPath}.font_size must be positive.`);
   }

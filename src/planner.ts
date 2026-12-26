@@ -1,13 +1,15 @@
 import {
-  type BorderStyle,
   type CellChildConfig,
   type CellConfig,
+  type FontStyle,
+  type FontWeight,
   type GridStyle,
   type JournalConfig,
   type PageEntryConfig,
   type PageTemplateConfig,
   type PaperConfig,
   type ResolvedBorder,
+  type ResolvedBorderEdge,
   type ResolvedMargin,
   type ShapeItemConfig,
   type ShapeKind,
@@ -20,6 +22,8 @@ import {
   type TextStyle,
   type ThemeConfig,
   type WeekStart,
+  NO_BORDER_EDGE,
+  THIN_BORDER_EDGE,
   parseDim,
   parseLengthMm,
   parseTrack,
@@ -45,7 +49,8 @@ export interface ResolvedTextItem {
   y_align: number;
   margin: ResolvedMargin;
   text_color: string;
-  text_style: TextStyle;
+  font_weight: FontWeight;
+  font_style: FontStyle;
   font_size: number;
   rotate: number;
   bg_color: string | null;
@@ -155,7 +160,8 @@ interface StyleCtx {
   y_align: number;
   margin: ResolvedMargin;
   text_color: string;
-  text_style: TextStyle;
+  font_weight: FontWeight;
+  font_style: FontStyle;
   font_size: number;
   rotate: number;
   bg_color: string | null;
@@ -179,7 +185,35 @@ interface BuildContext {
 }
 
 const ZERO_MARGIN: ResolvedMargin = { top: 0, right: 0, bottom: 0, left: 0 };
-const NO_BORDER: ResolvedBorder = { top: "none", right: "none", bottom: "none", left: "none" };
+const NO_BORDER: ResolvedBorder = {
+  top: { ...NO_BORDER_EDGE },
+  right: { ...NO_BORDER_EDGE },
+  bottom: { ...NO_BORDER_EDGE },
+  left: { ...NO_BORDER_EDGE },
+};
+
+function expandTextStyle(
+  textStyle: TextStyle | undefined,
+  fontWeight: FontWeight | undefined,
+  fontStyle: FontStyle | undefined,
+): { font_weight?: FontWeight; font_style?: FontStyle } {
+  const fromShorthandWeight: FontWeight | undefined =
+    textStyle === "bold" || textStyle === "bold_italic"
+      ? "bold"
+      : textStyle === "normal" || textStyle === "italic"
+        ? "regular"
+        : undefined;
+  const fromShorthandStyle: FontStyle | undefined =
+    textStyle === "italic" || textStyle === "bold_italic"
+      ? "italic"
+      : textStyle === "normal" || textStyle === "bold"
+        ? "normal"
+        : undefined;
+  return {
+    font_weight: fontWeight ?? fromShorthandWeight,
+    font_style: fontStyle ?? fromShorthandStyle,
+  };
+}
 
 // ---- Pure UTC Date Helpers ----
 
@@ -405,7 +439,8 @@ function defaultStyle(config: JournalConfig): StyleCtx {
     y_align: 0.5,
     margin: { ...ZERO_MARGIN },
     text_color: config.theme.ink,
-    text_style: "normal",
+    font_weight: "regular",
+    font_style: "normal",
     font_size: 6,
     rotate: 0,
     bg_color: null,
@@ -421,7 +456,8 @@ function mergeStyle(
     y_align: number;
     margin: ResolvedMargin;
     text_color: string;
-    text_style: TextStyle;
+    font_weight: FontWeight;
+    font_style: FontStyle;
     font_size: number;
     rotate: number;
     bg_color: string | null;
@@ -434,7 +470,8 @@ function mergeStyle(
     y_align: patch.y_align ?? base.y_align,
     margin: patch.margin ?? base.margin,
     text_color: patch.text_color ?? base.text_color,
-    text_style: patch.text_style ?? base.text_style,
+    font_weight: patch.font_weight ?? base.font_weight,
+    font_style: patch.font_style ?? base.font_style,
     font_size: patch.font_size ?? base.font_size,
     rotate: patch.rotate ?? base.rotate,
     bg_color: patch.bg_color !== undefined ? patch.bg_color : base.bg_color,
@@ -455,7 +492,8 @@ function makeText(
     y_align: overrides.y_align ?? style.y_align,
     margin: overrides.margin ?? style.margin,
     text_color: overrides.text_color ?? style.text_color,
-    text_style: overrides.text_style ?? style.text_style,
+    font_weight: overrides.font_weight ?? style.font_weight,
+    font_style: overrides.font_style ?? style.font_style,
     font_size: overrides.font_size ?? style.font_size,
     rotate: overrides.rotate ?? style.rotate,
     bg_color: overrides.bg_color ?? null,
@@ -528,13 +566,13 @@ function buildMiniCalendarTable(
   rows.push([
     emptyCell({
       col_span: 7,
-      border: { top: "none", right: "none", bottom: "thin", left: "none" },
+      border: { top: { ...NO_BORDER_EDGE }, right: { ...NO_BORDER_EDGE }, bottom: { ...THIN_BORDER_EDGE }, left: { ...NO_BORDER_EDGE } },
       children: [
         makeText(titleStr, base, {
           x_align: 0,
           y_align: 0.5,
           font_size: titleFs,
-          text_style: "bold",
+          font_weight: "bold",
           text_color: th.ink,
           link_anchor: monthAnchor(year, month),
         }),
@@ -579,7 +617,7 @@ function buildMiniCalendarTable(
               x_align: 0.5,
               y_align: 0.5,
               font_size: fs,
-              text_style: d.badge_colors.length > 0 || inWeek ? "bold" : "normal",
+              font_weight: d.badge_colors.length > 0 || inWeek ? "bold" : "regular",
               text_color: clr,
               badge_colors: d.badge_colors,
             }),
@@ -728,7 +766,7 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
             x_align: 0.5,
             y_align: 0.5,
             font_size: 6,
-            text_style: "bold",
+            font_weight: "bold",
             text_color: th.muted,
           }),
         ],
@@ -736,7 +774,12 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
     ),
   );
 
-  const cellBorder: ResolvedBorder = { top: "thin", right: "thin", bottom: "thin", left: "thin" };
+  const cellBorder: ResolvedBorder = {
+    top: { ...THIN_BORDER_EDGE },
+    right: { ...THIN_BORDER_EDGE },
+    bottom: { ...THIN_BORDER_EDGE },
+    left: { ...THIN_BORDER_EDGE },
+  };
   for (let w = 0; w < weekCount; w++) {
     const row: ResolvedCell[] = [];
     for (let i = 0; i < colCount; i++) {
@@ -752,7 +795,7 @@ function buildMonthCalendarTable(tbl: TableConfig, ctx: BuildContext): ResolvedT
           y_align: 0,
           margin: { top: 0.7, right: 0.7, bottom: 0.7, left: 0.7 },
           font_size: 6.5,
-          text_style: "bold",
+          font_weight: "bold",
           text_color: clr,
           badge_colors: d.badge_colors,
         }),
@@ -883,28 +926,31 @@ function flattenColumns(
   const groups: GroupColSpan[] = [];
   const leaves: LeafCol[] = [];
 
-  const applyColStyle = (parent: StyleCtx, cfg: TableColumnObjectConfig): StyleCtx =>
-    mergeStyle(parent, {
+  const applyColStyle = (parent: StyleCtx, cfg: TableColumnObjectConfig): StyleCtx => {
+    const f = expandTextStyle(cfg.text_style, cfg.font_weight, cfg.font_style);
+    return mergeStyle(parent, {
       x_align: cfg.x_align,
       y_align: cfg.y_align,
       margin: cfg.margin ? resolveMarginConfig(cfg.margin, "column.margin") : undefined,
       text_color: resolveColor(cfg.text_color, th, "column.text_color"),
-      text_style: cfg.text_style,
+      font_weight: f.font_weight,
+      font_style: f.font_style,
       font_size: cfg.font_size,
       rotate: cfg.rotate,
       bg_color: cfg.bg_color !== undefined ? (resolveColor(cfg.bg_color, th, "column.bg_color") ?? null) : undefined,
       pattern: cfg.pattern,
       spacing_mm: cfg.spacing_mm,
     });
+  };
 
   const walk = (
     node: NormColNode,
     parentStyle: StyleCtx,
-    inheritLeft: BorderStyle | undefined,
-    inheritRight: BorderStyle | undefined,
+    inheritLeft: ResolvedBorderEdge | undefined,
+    inheritRight: ResolvedBorderEdge | undefined,
   ): number => {
     const style = applyColStyle(parentStyle, node.cfg);
-    const ownBorder = node.cfg.border ? resolveBorderConfig(node.cfg.border, "column.border") : undefined;
+    const ownBorder = node.cfg.border ? resolveBorderConfig(node.cfg.border, "column.border", undefined, th) : undefined;
 
     if (node.children.length === 0) {
       const b: ResolvedBorder = {
@@ -947,10 +993,10 @@ function flattenColumns(
       startIndex: startIdx,
       span,
       border: {
-        top: ownBorder?.top ?? "none",
-        bottom: ownBorder?.bottom ?? "none",
-        left: ownBorder?.left ?? inheritLeft ?? "none",
-        right: ownBorder?.right ?? inheritRight ?? "none",
+        top: ownBorder?.top ?? { ...NO_BORDER_EDGE },
+        bottom: ownBorder?.bottom ?? { ...NO_BORDER_EDGE },
+        left: ownBorder?.left ?? inheritLeft ?? { ...NO_BORDER_EDGE },
+        right: ownBorder?.right ?? inheritRight ?? { ...NO_BORDER_EDGE },
       },
       style,
       rowOverrides: node.cfg.rows ?? {},
@@ -1126,6 +1172,8 @@ function buildTextItems(
   const th = ctx.config.theme;
   const trimmed = raw.text.trim();
 
+  const f = expandTextStyle(raw.text_style, raw.font_weight, raw.font_style);
+
   // Special case: "{{events}}" expands into individual pastel .ics event pills positioned at your x_align / y_align!
   if (trimmed === "{{events}}") {
     if (!ctx.day || ctx.day.events.length === 0) return [];
@@ -1138,7 +1186,8 @@ function buildTextItems(
       y_align: Math.max(0, Math.min(1, baseY + idx * step)),
       margin: raw.margin ? resolveMarginConfig(raw.margin, "text.margin") : inherited.margin,
       text_color: resolveColor(raw.text_color, th, "text.text_color") ?? th.ink,
-      text_style: raw.text_style ?? inherited.text_style,
+      font_weight: f.font_weight ?? inherited.font_weight,
+      font_style: f.font_style ?? inherited.font_style,
       font_size: raw.font_size ?? inherited.font_size,
       rotate: raw.rotate ?? inherited.rotate,
       bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? ev.bg_color ?? th.weekend_tint,
@@ -1180,7 +1229,8 @@ function buildTextItems(
       y_align: raw.y_align ?? inherited.y_align,
       margin: raw.margin ? resolveMarginConfig(raw.margin, "text.margin") : inherited.margin,
       text_color: resolveColor(raw.text_color, th, "text.text_color") ?? autoDayColor ?? inherited.text_color,
-      text_style: raw.text_style ?? inherited.text_style,
+      font_weight: f.font_weight ?? inherited.font_weight,
+      font_style: f.font_style ?? inherited.font_style,
       font_size: raw.font_size ?? inherited.font_size,
       rotate: raw.rotate ?? inherited.rotate,
       bg_color: resolveColor(raw.bg_color, th, "text.bg_color") ?? null,
@@ -1201,12 +1251,14 @@ function buildCellFromConfig(
   side: "left" | "right" = "right",
 ): ResolvedCell {
   const th = ctx.config.theme;
+  const cf = expandTextStyle(cfg.text_style, cfg.font_weight, cfg.font_style);
   const style = mergeStyle(inherited, {
     x_align: cfg.x_align,
     y_align: cfg.y_align,
     margin: cfg.margin !== undefined ? resolveMarginConfig(cfg.margin, "cell.margin", side) : undefined,
     text_color: resolveColor(cfg.text_color, th, "cell.text_color"),
-    text_style: cfg.text_style,
+    font_weight: cf.font_weight,
+    font_style: cf.font_style,
     font_size: cfg.font_size,
     rotate: cfg.rotate,
     bg_color: cfg.bg_color !== undefined ? (resolveColor(cfg.bg_color, th, "cell.bg_color") ?? null) : undefined,
@@ -1215,7 +1267,7 @@ function buildCellFromConfig(
   });
 
   const border = cfg.border
-    ? resolveBorderConfig(cfg.border, "cell.border", defaultBorder)
+    ? resolveBorderConfig(cfg.border, "cell.border", defaultBorder, th)
     : { ...defaultBorder };
 
   const children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable> = [];
@@ -1310,11 +1362,13 @@ function buildTable(
     });
   }
 
+  const tf = expandTextStyle(tbl.text_style, tbl.font_weight, tbl.font_style);
   const tableStyle = mergeStyle(inherited, {
     x_align: tbl.x_align,
     y_align: tbl.y_align,
     text_color: resolveColor(tbl.text_color, th, "table.text_color"),
-    text_style: tbl.text_style,
+    font_weight: tf.font_weight,
+    font_style: tf.font_style,
     font_size: tbl.font_size,
     rotate: tbl.rotate,
     bg_color: tbl.bg_color !== undefined ? (resolveColor(tbl.bg_color, th, "table.bg_color") ?? null) : undefined,
@@ -1325,10 +1379,15 @@ function buildTable(
   const isLayoutOnly = tbl.columns === undefined;
   const colNodes = normalizeColumnTree(tbl.columns ?? 1, ctx);
   const defaultCellBorder: ResolvedBorder = tbl.border
-    ? resolveBorderConfig(tbl.border, "table.border")
+    ? resolveBorderConfig(tbl.border, "table.border", undefined, th)
     : isLayoutOnly
       ? { ...NO_BORDER }
-      : { top: "none", right: "none", bottom: "thin", left: "thin" };
+      : {
+          top: { ...NO_BORDER_EDGE },
+          right: { ...NO_BORDER_EDGE },
+          bottom: { ...THIN_BORDER_EDGE },
+          left: { ...THIN_BORDER_EDGE },
+        };
 
   const { leaves, groups } = flattenColumns(colNodes, tableStyle, defaultCellBorder, ctx);
   const normRows = normalizeRows(tbl.rows, ctx);
@@ -1342,9 +1401,10 @@ function buildTable(
     rowTracks.push(nr.height);
     const rowCells: ResolvedCell[] = [];
     const rowBorder = nr.cfg.border
-      ? resolveBorderConfig(nr.cfg.border, "row.border", defaultCellBorder)
+      ? resolveBorderConfig(nr.cfg.border, "row.border", defaultCellBorder, th)
       : defaultCellBorder;
     const explicitRowBg = nr.cfg.bg_color ? (resolveColor(nr.cfg.bg_color, th, "row.bg_color") ?? null) : null;
+    const rf = expandTextStyle(nr.cfg.text_style, nr.cfg.font_weight, nr.cfg.font_style);
 
     let c = 0;
     while (c < leaves.length) {
@@ -1360,7 +1420,8 @@ function buildTable(
           y_align: nr.cfg.y_align,
           margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : undefined,
           text_color: resolveColor(nr.cfg.text_color, th, "row.text_color"),
-          text_style: nr.cfg.text_style,
+          font_weight: rf.font_weight,
+          font_style: rf.font_style,
           font_size: nr.cfg.font_size,
           rotate: nr.cfg.rotate,
           bg_color: mergedBg,
@@ -1402,7 +1463,8 @@ function buildTable(
         y_align: nr.cfg.y_align,
         margin: nr.cfg.margin ? resolveMarginConfig(nr.cfg.margin, "row.margin", side) : undefined,
         text_color: resolveColor(nr.cfg.text_color, th, "row.text_color"),
-        text_style: nr.cfg.text_style,
+        font_weight: rf.font_weight,
+        font_style: rf.font_style,
         font_size: nr.cfg.font_size,
         rotate: nr.cfg.rotate,
         bg_color: mergedBg,

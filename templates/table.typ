@@ -34,16 +34,16 @@
   let step = spacing-mm * 1mm
   if style == "square" {
     tiling(size: (step, step), {
-      place(bottom + left, line(length: step, stroke: 0.3pt + th.grid))
-      place(top + right, line(start: (0pt, 0pt), end: (0pt, step), stroke: 0.3pt + th.grid))
+      place(bottom + left, line(length: step, stroke: 0.4pt + th.grid))
+      place(top + right, line(start: (0pt, 0pt), end: (0pt, step), stroke: 0.4pt + th.grid))
     })
   } else if style == "lined" {
     tiling(size: (step, step), {
-      place(bottom + left, line(length: step, stroke: 0.35pt + th.grid))
+      place(bottom + left, line(length: step, stroke: 0.42pt + th.grid))
     })
   } else if style == "dot" {
     tiling(size: (step, step), {
-      place(center + horizon, circle(radius: 0.35pt, fill: th.rule))
+      place(center + horizon, circle(radius: 0.45pt, fill: th.rule))
     })
   } else {
     none
@@ -110,33 +110,48 @@
   (sizes: sizes, offsets: offsets)
 }
 
-#let stroke-for(style, th) = {
-  if style == "thick" { 0.9pt + th.ink }
-  else if style == "thin" { 0.35pt + th.grid }
-  else if style == "dotted" { (paint: th.grid, thickness: 0.3pt, dash: "dotted") }
-  else { none }
+#let edge-stroke(edge, th) = {
+  if edge.style == "none" or edge.weight_pt <= 0 { return none }
+  let clr = if edge.color != none {
+    rgb(edge.color)
+  } else if edge.weight_pt >= 0.7 {
+    th.ink
+  } else {
+    th.grid
+  }
+  let w = edge.weight_pt * 1pt
+  if edge.style == "dashed" {
+    (paint: clr, thickness: w, dash: "dashed")
+  } else if edge.style == "dotted" {
+    (paint: clr, thickness: w, dash: "dotted")
+  } else {
+    w + clr
+  }
 }
 
-#let draw-border-edges(x, y, w, h, b, target-style, th) = {
-  let st = stroke-for(target-style, th)
-  if st == none { return }
-  if b.top == target-style {
-    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (w, 0pt), stroke: st))
+#let draw-border-edges(x, y, w, h, b, heavy-pass, th) = {
+  let matches(edge) = {
+    if edge.style == "none" or edge.weight_pt <= 0 { false }
+    else if heavy-pass { edge.weight_pt >= 0.7 }
+    else { edge.weight_pt < 0.7 }
   }
-  if b.bottom == target-style {
-    place(top + left, dx: x, dy: y + h, line(start: (0pt, 0pt), end: (w, 0pt), stroke: st))
+  if matches(b.top) {
+    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (w, 0pt), stroke: edge-stroke(b.top, th)))
   }
-  if b.left == target-style {
-    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: st))
+  if matches(b.bottom) {
+    place(top + left, dx: x, dy: y + h, line(start: (0pt, 0pt), end: (w, 0pt), stroke: edge-stroke(b.bottom, th)))
   }
-  if b.right == target-style {
-    place(top + left, dx: x + w, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: st))
+  if matches(b.left) {
+    place(top + left, dx: x, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: edge-stroke(b.left, th)))
+  }
+  if matches(b.right) {
+    place(top + left, dx: x + w, dy: y, line(start: (0pt, 0pt), end: (0pt, h), stroke: edge-stroke(b.right, th)))
   }
 }
 
 #let build-text-body(item, links, max-badge-d: none) = {
-  let weight = if item.text_style == "bold" or item.text_style == "bold_italic" { "bold" } else { "regular" }
-  let style = if item.text_style == "italic" or item.text_style == "bold_italic" { "italic" } else { "normal" }
+  let weight = item.at("font_weight", default: "regular")
+  let style = item.at("font_style", default: "normal")
   let base-clr = rgb(item.text_color)
   let clr = if item.opacity < 1 { base-clr.transparentize((1 - item.opacity) * 100%) } else { base-clr }
   let fs = item.font_size * 1pt
@@ -282,14 +297,13 @@
       for p in placements {
         place(top + left, dx: p.x, dy: p.y, render-node("cell", p.cell, p.w, p.h, th, links, draw-bg: false))
       }
-      // Pass 2: thin & dotted borders
+      // Pass 2: light borders (< 0.7pt: thin, dotted, light dashed)
       for p in placements {
-        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "thin", th)
-        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "dotted", th)
+        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, false, th)
       }
-      // Pass 3: thick borders on top (never split by adjacent thin lines)
+      // Pass 3: heavy borders (>= 0.7pt: thick solid, thick dashed, etc.) on top
       for p in placements {
-        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, "thick", th)
+        draw-border-edges(p.x, p.y, p.w, p.h, p.cell.border, true, th)
       }
     })
   }
