@@ -51,7 +51,7 @@ function parseArgs(argv: string[]): CliArgs {
   return { configPath, outPath, planOnly, pngDir, icsPaths };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -64,9 +64,31 @@ function main(): void {
     /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText)
   ) as DeepPartial<JournalConfig>;
   const config = resolveConfig(rawParsed);
+
+  for (const src of config.calendar.ics) {
+    const resp = await fetch(src.url);
+    if (!resp.ok) {
+      throw new Error(`Failed to fetch .ics "${src.name}" (${src.url}): HTTP ${resp.status}`);
+    }
+    const text = await resp.text();
+    const evs = parseIcsEvents(text, src.bg_color);
+    config.calendar.events.push(...evs);
+    config.calendar.calendars.push({
+      name: src.name,
+      bg_color: src.bg_color,
+      text_color: config.theme.ink,
+    });
+  }
+
   for (const icsPath of args.icsPaths) {
     const icsText = readFileSync(path.resolve(process.cwd(), icsPath), "utf8");
-    config.calendar.events.push(...parseIcsEvents(icsText));
+    const name = path.basename(icsPath, path.extname(icsPath));
+    config.calendar.events.push(...parseIcsEvents(icsText, "#FDE2D8"));
+    config.calendar.calendars.push({
+      name,
+      bg_color: "#FDE2D8",
+      text_color: config.theme.ink,
+    });
   }
   const plan = buildJournalPlan(config);
 
@@ -117,4 +139,4 @@ function main(): void {
   }
 }
 
-main();
+void main();

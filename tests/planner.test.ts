@@ -370,6 +370,42 @@ test("table supports numeric columns (e.g. rows: 8, columns: 3) for blank grids"
   assert.equal(pages, 1);
 });
 
+test("calendar.ics validates http(s) URLs and rejects reserved bg_color", () => {
+  const cfg = resolveConfig({
+    calendar: {
+      year: 2027,
+      ics: [
+        {
+          name: "Thai Holidays",
+          url: "https://calendar.google.com/calendar/ical/en.th%23holiday%40group.v.calendar.google.com/public/basic.ics",
+          bg_color: "#FDE2D8",
+        },
+      ],
+    },
+  });
+  assert.equal(cfg.calendar.ics.length, 1);
+  assert.equal(cfg.calendar.ics[0]!.name, "Thai Holidays");
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        calendar: { year: 2027, ics: [{ name: "Bad", url: "file:///etc/passwd", bg_color: "#FDE2D8" }] },
+      }),
+    /http\(s\) URL/,
+  );
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        calendar: {
+          year: 2027,
+          ics: [{ name: "Bad Color", url: "https://example.com/a.ics", bg_color: "#B84A39" }],
+        },
+      }),
+    /reserved day font color/,
+  );
+});
+
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 1))), { week: 53, year: 2026 });
   assert.deepEqual(getIsoWeek(new Date(Date.UTC(2027, 0, 4))), { week: 1, year: 2027 });

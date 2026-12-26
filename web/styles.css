@@ -394,6 +394,60 @@ body {
   filter: brightness(1.15);
 }
 
+.ics-url-wrap {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+
+.ics-url-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.ics-guide-tooltip {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 245px;
+  z-index: 50;
+  background: #101216;
+  border: 1px solid #3c4250;
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.45;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.ics-guide-tooltip ol {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  color: var(--text-muted);
+}
+
+.ics-guide-tooltip li {
+  margin-bottom: 2px;
+}
+
+.ics-guide-tooltip b {
+  color: var(--text);
+}
+
+.ics-url-wrap:hover .ics-guide-tooltip,
+.ics-url-input:focus ~ .ics-guide-tooltip {
+  display: block;
+}
+
 .ics-list {
   display: flex;
   flex-direction: column;

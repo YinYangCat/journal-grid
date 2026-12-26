@@ -67,6 +67,12 @@ export interface CalendarLegendConfig {
   text_color: string;
 }
 
+export interface CalendarIcsSourceConfig {
+  name: string;
+  url: string;
+  bg_color: string;
+}
+
 export interface CalendarConfig {
   year: number;
   start_date?: string; // YYYY-MM-DD
@@ -78,6 +84,7 @@ export interface CalendarConfig {
   weekend_days: number[]; // Indexed 0=Sun .. 6=Sat
   events: CalendarEventConfig[];
   calendars: CalendarLegendConfig[];
+  ics: CalendarIcsSourceConfig[];
 }
 
 export type TableLabelOrientation = "auto" | "horizontal" | "vertical";
@@ -941,10 +948,35 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
   const calendars: CalendarLegendConfig[] = Array.isArray(rawCalendars)
     ? rawCalendars.map((c, i) => ({
         name: String(c?.name ?? `Calendar ${i + 1}`),
-        bg_color: assertHexColor(c?.bg_color ?? DEFAULT_THEME.accent, `calendar.calendars[${i}].bg_color`),
-        text_color: assertHexColor(c?.text_color ?? "#FFFFFF", `calendar.calendars[${i}].text_color`),
+        bg_color: assertHexColor(c?.bg_color ?? "#FDE2D8", `calendar.calendars[${i}].bg_color`),
+        text_color: assertHexColor(c?.text_color ?? DEFAULT_THEME.ink, `calendar.calendars[${i}].text_color`),
       }))
     : [];
+
+  const rawIcs = raw.calendar?.ics ?? [];
+  if (!Array.isArray(rawIcs)) {
+    throw new Error(`Invalid config: "calendar.ics" must be an array of { name, url, bg_color? }.`);
+  }
+  const defaultPastels = ["#FDE2D8", "#DBEAFE", "#DCFCE7", "#FEF3C7", "#EDE9FE", "#FCE7F3"];
+  const ics: CalendarIcsSourceConfig[] = rawIcs.map((entry, i) => {
+    const field = `calendar.ics[${i}]`;
+    if (!entry || typeof entry !== "object") {
+      throw new Error(`Invalid config: "${field}" must be an object.`);
+    }
+    const url = typeof entry.url === "string" ? entry.url.trim() : "";
+    if (!/^https?:\/\//i.test(url)) {
+      throw new Error(`Invalid config: "${field}.url" must be an http(s) URL.`);
+    }
+    const name =
+      typeof entry.name === "string" && entry.name.trim()
+        ? entry.name.trim()
+        : `Calendar ${i + 1}`;
+    const bgColor = assertHexColor(
+      entry.bg_color ?? defaultPastels[i % defaultPastels.length]!,
+      `${field}.bg_color`,
+    );
+    return { name, url, bg_color: bgColor };
+  });
 
   const preset = raw.paper?.preset ?? "hobonichi-weeks";
   if (
@@ -1052,6 +1084,14 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       );
     }
   }
+  for (let i = 0; i < ics.length; i++) {
+    const bg = ics[i]!.bg_color;
+    if (reservedTextColors.has(bg.toUpperCase())) {
+      throw new Error(
+        `Invalid config: "calendar.ics[${i}].bg_color" (${bg}) cannot use a reserved day font color (ink, Saturday, or Sunday accent).`,
+      );
+    }
+  }
 
   const goodnotes: GoodNotesConfig = {
     hyperlinks: raw.goodnotes?.hyperlinks ?? true,
@@ -1075,6 +1115,7 @@ export function resolveConfig(raw: DeepPartial<JournalConfig> = {}): JournalConf
       weekend_days: weekendDays,
       events,
       calendars,
+      ics,
     },
     paper: {
       preset,

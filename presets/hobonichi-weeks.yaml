@@ -1,16 +1,24 @@
-# Hobonichi Weeks–Style Custom Journal (Full Year 2027)
-# Every page is built from composable blocks (`table`, `grid`, `checklist`, `week_days`).
+# Default Journal Blueprint (Full Year 2027 · Hobonichi Weeks Slim)
+# Every page is a list of blocks (`table`, `grid`, `checklist`, `week_days`, etc.).
+# Sizes use `mm` (fixed) or `fr` (share of leftover space). Press Ctrl+Enter to render.
 
 calendar:
   year: 2027
+  start_date: "2027-01-01"
+  end_date: "2027-12-31"
   week_start: monday
+  # Add portable .ics links here (or paste one in the Calendars panel):
+  # ics:
+  #   - name: Thai Holidays
+  #     url: "https://calendar.google.com/calendar/ical/en.th%23holiday%40group.v.calendar.google.com/public/basic.ics"
+  #     bg_color: "#FDE2D8"
 
 paper:
-  preset: hobonichi-weeks
-  page_mode: single
+  preset: hobonichi-weeks # hobonichi-weeks (94x188) | b6-slim | a5 | custom
+  page_mode: single       # single | spread
 
 grid:
-  style: square
+  style: square           # square | dot | lined | blank
   spacing_mm: 3.55
 
 theme:
@@ -47,14 +55,14 @@ pages:
             link_to: overview
             next_link: weeks
           - block: table
-            rows: days_of_month
+            rows: days_of_month # tag: auto-fills 1..31 + weekend shading
             size: 1fr
             columns:
               - name: Good Habits
-                border: { right: thick }
+                border: { right: thick }  # explicit thick divider (or use a blank column!)
                 columns:
                   - name: Sleep
-                    width: 2
+                    width: 2    # wide enough -> horizontal label automatically!
                   - Exercise
                   - Deep Work
                   - Read
@@ -75,6 +83,25 @@ pages:
             title: NOTES & REFLECTION
             style: square
             size: 1fr
+
+      - name: "{{month_name}} {{year}} — Calendar"
+        left:
+          - block: header
+            title: "{{month_name}} {{year}}"
+          - block: month_grid
+            half: left
+            size: 1fr
+        right:
+          - block: header
+            title: Monthly Calendar
+            next_link: weeks
+          - block: month_grid
+            half: right
+            size: 1fr
+          - block: grid
+            title: MONTHLY NOTES
+            style: dot
+            size: 34mm
 
       - repeat: weekly
         name: "W{{iso_week}} ({{week_range}})"
@@ -105,7 +132,7 @@ pages:
             size: 1fr
 
   - name: Notes
-    count: 8
+    count: 2
     page:
       - block: header
         title: Notes

@@ -4,7 +4,7 @@ import { indentUnit } from "@codemirror/language";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, parseDocument } from "yaml";
 import { parseIcsEvents } from "../src/ics.js";
 import { buildJournalPlan, daysInMonth, type JournalPlan } from "../src/planner.js";
 import {
@@ -18,10 +18,10 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/hobonichi-weeks.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v9";
+const STORAGE_KEY = "journalgen:yaml:v10";
 const PRESETS: Record<string, string> = {
-  pilot: pilotPresetYaml,
   full: fullPresetYaml,
+  pilot: pilotPresetYaml,
 };
 
 const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> = [
@@ -91,6 +91,8 @@ const dlPdfBtn = document.getElementById("dl-pdf") as HTMLButtonElement;
 const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
 const icsInput = document.getElementById("ics-input") as HTMLInputElement;
+const icsUrlInput = document.getElementById("ics-url-input") as HTMLInputElement;
+const icsUrlAddBtn = document.getElementById("ics-url-add") as HTMLButtonElement;
 const icsList = document.getElementById("ics-list") as HTMLDivElement;
 const blockPalette = document.getElementById("block-palette") as HTMLDivElement;
 const spreadCount = document.getElementById("spread-count") as HTMLSpanElement;
@@ -121,6 +123,9 @@ let lastFullPlan: JournalPlan | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
 const importedCalendars: ImportedCalendar[] = [];
+const icsUrlCache = new Map<string, CalendarEventConfig[]>();
+const icsUrlErrors = new Map<string, string>();
+const icsUrlInFlight = new Set<string>();
 
 function setStatus(text: string, state: "idle" | "ok" | "err" = "idle"): void {
   statusPill.textContent = text;
@@ -225,9 +230,62 @@ function renderStructureList(plan: JournalPlan): void {
   spreadList.appendChild(frag);
 }
 
+async function fetchIcsUrl(url: string): Promise<void> {
+  if (icsUrlCache.has(url) || icsUrlInFlight.has(url)) return;
+  icsUrlInFlight.add(url);
+  icsUrlErrors.delete(url);
+  try {
+    // In local `npm run web:dev`, use Vite's /api/ics proxy to avoid Google Calendar CORS blocks;
+    // on static GitHub Pages, fall back to direct fetch (works for CORS-enabled URLs).
+    const endpoint = import.meta.env.DEV
+      ? `/api/ics?url=${encodeURIComponent(url)}`
+      : url;
+    const resp = await fetch(endpoint);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    const events = parseIcsEvents(text);
+    icsUrlCache.set(url, events);
+  } catch (err) {
+    const msg =
+      import.meta.env.DEV
+        ? err instanceof Error
+          ? err.message
+          : String(err)
+        : "Blocked by CORS on static host — download .ics and use + File";
+    icsUrlErrors.set(url, msg);
+  } finally {
+    icsUrlInFlight.delete(url);
+    renderIcsList();
+    triggerPreview();
+  }
+}
+
 function parseEditorConfig(source: string): JournalConfig {
   const parsed = parseYaml(source) as DeepPartial<JournalConfig>;
   const cfg = resolveConfig(parsed);
+
+  // Merge portable YAML `calendar.ics` URLs (triggering async fetch for any uncached URLs)
+  for (const src of cfg.calendar.ics) {
+    const cached = icsUrlCache.get(src.url);
+    if (cached) {
+      cfg.calendar.events.push(
+        ...cached.map((ev) => ({
+          ...ev,
+          bg_color: src.bg_color,
+          color: src.bg_color,
+          calendar_name: src.name,
+        })),
+      );
+      cfg.calendar.calendars.push({
+        name: src.name,
+        bg_color: src.bg_color,
+        text_color: cfg.theme.ink,
+      });
+    } else if (!icsUrlErrors.has(src.url)) {
+      void fetchIcsUrl(src.url);
+    }
+  }
+
   if (importedCalendars.length > 0) {
     cfg.calendar.events = [
       ...cfg.calendar.events,
@@ -252,12 +310,83 @@ function parseEditorConfig(source: string): JournalConfig {
   return cfg;
 }
 
+function addIcsUrlToYaml(url: string): void {
+  const cleanUrl = url.trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) {
+    showError("Please paste a valid http(s) .ics URL.");
+    return;
+  }
+  const source = editor.state.doc.toString();
+  const doc = parseDocument(source);
+  const existing = (doc.getIn(["calendar", "ics"]) as { items?: unknown[] } | undefined)?.items ?? [];
+  const idx = existing.length + importedCalendars.length;
+  const swatch = CALENDAR_SWATCHES[idx % CALENDAR_SWATCHES.length]!;
+  const guessedName = cleanUrl.includes("th%23holiday") || cleanUrl.includes("th#holiday")
+    ? "Thai Holidays"
+    : `Calendar ${idx + 1}`;
+
+  const entry = doc.createNode({
+    name: guessedName,
+    url: cleanUrl,
+    bg_color: swatch.hex,
+  });
+
+  const icsSeq = doc.getIn(["calendar", "ics"], true);
+  if (icsSeq && typeof (icsSeq as { add?: unknown }).add === "function") {
+    (icsSeq as { add: (n: unknown) => void }).add(entry);
+  } else {
+    doc.setIn(["calendar", "ics"], [entry]);
+  }
+
+  const nextYaml = doc.toString();
+  editor.dispatch({
+    changes: { from: 0, to: editor.state.doc.length, insert: nextYaml },
+  });
+  icsUrlInput.value = "";
+  triggerPreview();
+}
+
 function renderIcsList(): void {
   icsList.innerHTML = "";
-  if (importedCalendars.length === 0) {
+  let yamlIcsCount = 0;
+  try {
+    const parsed = parseYaml(editor.state.doc.toString()) as DeepPartial<JournalConfig>;
+    const yamlIcs = Array.isArray(parsed?.calendar?.ics) ? parsed.calendar.ics : [];
+    yamlIcsCount = yamlIcs.length;
+    for (const src of yamlIcs) {
+      if (!src || typeof src.url !== "string") continue;
+      const pill = document.createElement("div");
+      pill.className = "ics-pill";
+      const top = document.createElement("div");
+      top.className = "ics-pill-top";
+      const dot = document.createElement("span");
+      dot.className = "ics-swatch";
+      dot.style.background = src.bg_color ?? CALENDAR_SWATCHES[0]!.hex;
+      const title = document.createElement("span");
+      title.textContent = src.name ?? "YAML Calendar";
+      title.style.flex = "1";
+      const badge = document.createElement("span");
+      badge.className = "panel-hint";
+      const cached = icsUrlCache.get(src.url);
+      const err = icsUrlErrors.get(src.url);
+      badge.textContent = err
+        ? "CORS/err"
+        : cached
+          ? `${cached.length} · YAML`
+          : "loading…";
+      if (err) badge.title = err;
+      top.append(dot, title, badge);
+      pill.appendChild(top);
+      icsList.appendChild(pill);
+    }
+  } catch {
+    // ignore mid-edit YAML errors
+  }
+
+  if (importedCalendars.length === 0 && yamlIcsCount === 0) {
     const empty = document.createElement("div");
     empty.className = "panel-hint";
-    empty.textContent = "No .ics files loaded";
+    empty.textContent = "Paste a .ics link or upload a file";
     icsList.appendChild(empty);
     return;
   }
@@ -333,6 +462,7 @@ function triggerPreview(): void {
   const fullPlan = buildJournalPlan(fullCfg);
   lastFullPlan = fullPlan;
   renderStructureList(fullPlan);
+  renderIcsList();
 
   const isSample = scopeSelect.value === "sample";
   const previewPlan = isSample ? buildSamplePlan(fullCfg, fullPlan) : fullPlan;
@@ -483,7 +613,7 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   }
 };
 
-const initialYaml = localStorage.getItem(STORAGE_KEY) ?? pilotPresetYaml;
+const initialYaml = localStorage.getItem(STORAGE_KEY) ?? fullPresetYaml;
 
 const editor = new EditorView({
   doc: initialYaml,
@@ -582,6 +712,14 @@ const downloadYaml = () => {
 };
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
+
+icsUrlAddBtn.addEventListener("click", () => addIcsUrlToYaml(icsUrlInput.value));
+icsUrlInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addIcsUrlToYaml(icsUrlInput.value);
+  }
+});
 
 icsInput.addEventListener("change", async () => {
   const files = Array.from(icsInput.files ?? []);

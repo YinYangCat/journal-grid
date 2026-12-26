@@ -13,8 +13,8 @@
         <span class="brand-name">JournalGen</span>
         <span class="sep">/</span>
         <select id="preset-select" class="select" title="Load preset">
-          <option value="pilot">1-Month Pilot (All Modules)</option>
-          <option value="full">Hobonichi Weeks (Full Year)</option>
+          <option value="full" selected>Default (Hobonichi Weeks 2027)</option>
+          <option value="pilot">1-Month Pilot</option>
         </select>
         <button id="reset-btn" class="btn btn-ghost" title="Reset editor to selected preset">Reset</button>
       </div>
@@ -83,11 +83,29 @@
         <div class="panel-section">
           <h2 class="panel-title">
             Calendars
-            <label class="ics-upload-btn" title="Import holidays or events from a .ics file">
-              + Import .ics
+            <label class="ics-upload-btn" title="Upload a local .ics file">
+              + File
               <input id="ics-input" type="file" accept=".ics,text/calendar" multiple hidden />
             </label>
           </h2>
+          <div class="ics-url-wrap">
+            <input
+              id="ics-url-input"
+              class="ics-url-input"
+              type="url"
+              placeholder="Paste .ics link (binds in YAML)…"
+            />
+            <button id="ics-url-add" class="btn btn-sm" type="button">Add</button>
+            <div class="ics-guide-tooltip" role="tooltip">
+              <strong>Get a Google Calendar .ics link:</strong>
+              <ol>
+                <li>Open <b>calendar.google.com</b></li>
+                <li>Hover a calendar ──▶ <b>⋮</b> ──▶ <b>Settings and sharing</b></li>
+                <li>Scroll to <b>Integrate calendar</b></li>
+                <li>Copy <b>Public</b> or <b>Secret address in iCal format</b></li>
+              </ol>
+            </div>
+          </div>
           <div id="ics-list" class="ics-list"></div>
         </div>
 
