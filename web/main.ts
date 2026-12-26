@@ -16,12 +16,10 @@ import {
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
-import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
 const STORAGE_KEY = "journalgen:yaml:v30";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
-  pilot: pilotPresetYaml,
 };
 
 // In local dev (`npm run web:dev`), auto-load any gitignored `presets/*.local.yaml` into the Preset dropdown!
@@ -1049,7 +1047,7 @@ for (const item of BLOCK_SNIPPETS) {
 }
 
 function loadPreset(key: string): void {
-  const doc = PRESETS[key] ?? pilotPresetYaml;
+  const doc = PRESETS[key] ?? fullPresetYaml;
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: doc },
   });

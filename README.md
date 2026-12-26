@@ -27,9 +27,8 @@ npm run web:build
 npm test
 
 # Generate PDFs via CLI (supports both .yaml and .json configs)
-npm run pilot
 npm run full
-npm run generate -- --config presets/pilot-1month.yaml --out out/pilot.pdf --png-dir out/previews
+npm run generate -- --config presets/weekly-slim.yaml --out out/weekly-slim.pdf --png-dir out/previews
 ```
 
 ## Configurable Options (`presets/*.yaml`)

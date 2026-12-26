@@ -413,20 +413,21 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
   assert.ok(pages >= 6);
 });
 
-test("pilot-1month.yaml and weekly-slim.yaml presets parse and compile in Typst (single & spread)", () => {
-  const pilotRaw = parseYaml(
-    readFileSync(path.join(REPO_ROOT, "presets/pilot-1month.yaml"), "utf8"),
-    { merge: true },
-  ) as DeepPartial<JournalConfig>;
-  const pilotPlan = buildJournalPlan(resolveConfig(pilotRaw));
-  const pilotPages = compilePlanToPdf(pilotPlan, "preset-pilot");
-  assert.ok(pilotPages >= 10);
-
+test("weekly-slim.yaml preset parses and compiles in Typst (single & spread)", () => {
   const fullRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/weekly-slim.yaml"), "utf8"),
     { merge: true },
   ) as DeepPartial<JournalConfig>;
-  // Test spread mode on 1-month slice of weekly-slim preset (offline, no network .ics fetch)
+  // Test single & spread mode on 1-month slice of weekly-slim preset (offline, no network .ics fetch)
+  const singleCfg = resolveConfig({
+    ...fullRaw,
+    calendar: { ...fullRaw.calendar, start_date: "2027-01-01", end_date: "2027-01-31", ics: [] },
+    paper: { ...fullRaw.paper, page_mode: "single" },
+  });
+  const singlePlan = buildJournalPlan(singleCfg);
+  const singlePages = compilePlanToPdf(singlePlan, "preset-single");
+  assert.ok(singlePages >= 14);
+
   const spreadCfg = resolveConfig({
     ...fullRaw,
     calendar: { ...fullRaw.calendar, start_date: "2027-01-01", end_date: "2027-01-31", ics: [] },

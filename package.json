@@ -8,7 +8,6 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test dist/tests/*.test.js",
     "generate": "npm run build && node dist/src/cli.js",
-    "pilot": "npm run build && node dist/src/cli.js --config presets/pilot-1month.yaml --out out/pilot-1month.pdf",
     "full": "npm run build && node dist/src/cli.js --config presets/weekly-slim.yaml --out out/weekly-slim.pdf",
     "web:dev": "vite",
     "web:build": "vite build",
