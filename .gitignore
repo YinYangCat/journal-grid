@@ -3,5 +3,6 @@ dist/
 dist-web/
 out/
 .direnv/
+presets/*.local.yaml
 *.pdf
 !docs/**/*.pdf

@@ -251,7 +251,7 @@ pages:
                       ran:
                         rows:
                           col_header:
-                            text: "Ran"
+                            text: "Exercise"
                       read:
                         rows:
                           col_header:
@@ -271,18 +271,18 @@ pages:
                       group_header:
                         text: "BAD HABITS"
                     columns:
-                      nicotine:
+                      late_night:
                         rows:
                           col_header:
-                            text: "Nicotine"
-                      alcohol:
+                            text: "Late Night"
+                      junk_food:
                         rows:
                           col_header:
-                            text: "Alcohol"
-                      porn:
+                            text: "Junk Food"
+                      scroll:
                         rows:
                           col_header:
-                            text: "Porn"
+                            text: "Scroll"
                   money:
                     rows:
                       group_header:

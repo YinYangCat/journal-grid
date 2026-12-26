@@ -18,11 +18,27 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
 import pilotPresetYaml from "../presets/pilot-1month.yaml?raw";
 
-const STORAGE_KEY = "journalgen:yaml:v29";
+const STORAGE_KEY = "journalgen:yaml:v30";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
   pilot: pilotPresetYaml,
 };
+
+// In local dev (`npm run web:dev`), auto-load any gitignored `presets/*.local.yaml` into the Preset dropdown!
+const localPresetModules: Record<string, string> = import.meta.env.DEV
+  ? (import.meta.glob("../presets/*.local.yaml", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>)
+  : {};
+let defaultPresetKey = "full";
+for (const [modPath, content] of Object.entries(localPresetModules)) {
+  const fileName = modPath.split("/").pop()?.replace(/\.local\.yaml$/, "") ?? "personal";
+  const key = `local:${fileName}`;
+  PRESETS[key] = content;
+  if (fileName === "personal") defaultPresetKey = key;
+}
 
 const BLOCK_SNIPPETS: Array<{ label: string; title: string; snippet: string }> = [
   {
@@ -882,14 +898,29 @@ worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
   }
 };
 
+const defaultYaml = PRESETS[defaultPresetKey] ?? fullPresetYaml;
+
+// Populate any dev-only *.local.yaml options into the Preset dropdown
+for (const key of Object.keys(PRESETS)) {
+  if (!key.startsWith("local:")) continue;
+  const name = key.slice("local:".length);
+  const opt = document.createElement("option");
+  opt.value = key;
+  opt.textContent = `${name.charAt(0).toUpperCase() + name.slice(1)} (local)`;
+  presetSelect.prepend(opt);
+}
+if (defaultPresetKey !== "full") {
+  presetSelect.value = defaultPresetKey;
+}
+
 const initialYaml = (() => {
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (!saved) return fullPresetYaml;
+  if (!saved) return defaultYaml;
   try {
     resolveConfig(parseYaml(saved, { merge: true }) as DeepPartial<JournalConfig>);
     return saved;
   } catch {
-    return fullPresetYaml;
+    return defaultYaml;
   }
 })();
 
