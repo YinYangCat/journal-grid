@@ -17,6 +17,14 @@ const WEEKLY_SLIM_YAML = fs.readFileSync(
   path.join(REPO_ROOT, "presets", "weekly-slim.yaml"),
   "utf8",
 );
+const HOBONICHI_5YEAR_YAML = fs.readFileSync(
+  path.join(REPO_ROOT, "presets", "hobonichi-5year.yaml"),
+  "utf8",
+);
+const GRID_FIT_DEMO_YAML = fs.readFileSync(
+  path.join(REPO_ROOT, "presets", "grid-fit-demo.yaml"),
+  "utf8",
+);
 const AI_GUIDE_MD = fs.readFileSync(path.join(REPO_ROOT, "docs", "AI_GUIDE.md"), "utf8");
 const WORKBENCH_URL = "https://khemingkapat.github.io/journal-grid/";
 
@@ -35,7 +43,7 @@ function createMemoryStore(): { store: ConfigStore; map: Map<string, { yaml: str
   };
 }
 
-test("validateYamlConfig accepts presets/weekly-slim.yaml and produces summary", () => {
+test("validateYamlConfig accepts all v2 presets and produces summaries", () => {
   const res = validateYamlConfig(WEEKLY_SLIM_YAML);
   assert.equal(res.ok, true);
   if (!res.ok) return;
@@ -43,6 +51,16 @@ test("validateYamlConfig accepts presets/weekly-slim.yaml and produces summary",
   assert.equal(res.summary.year, 2027);
   assert.ok(res.summary.total_pages > 100);
   assert.ok(res.summary.sample_page_names.length > 0);
+
+  const fiveYear = validateYamlConfig(HOBONICHI_5YEAR_YAML);
+  assert.equal(fiveYear.ok, true);
+  if (!fiveYear.ok) return;
+  assert.ok(fiveYear.summary.total_pages >= 365);
+
+  const gridFit = validateYamlConfig(GRID_FIT_DEMO_YAML);
+  assert.equal(gridFit.ok, true);
+  if (!gridFit.ok) return;
+  assert.ok(Array.isArray(gridFit.summary.warnings));
 });
 
 test("validateYamlConfig rejects empty, oversized, syntax-broken, and invalid schema configs", () => {
@@ -129,7 +147,7 @@ test("MCP Streamable HTTP flow: initialize, tools/list, get_guide, get_preset, v
   const guideText = (guideRes.body as { result: { content: Array<{ text: string }> } }).result
     .content[0]!.text;
   assert.match(guideText, /validate_and_preview/);
-  assert.match(guideText, /Universal Tabular/);
+  assert.match(guideText, /JournalGrid/i);
 
   // get_preset (valid & unknown)
   const presetRes = await handleMcpRequest(

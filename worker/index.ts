@@ -1,11 +1,17 @@
 import aiGuideMd from "../docs/AI_GUIDE.md?raw";
+import gridFitDemoYaml from "../presets/grid-fit-demo.yaml?raw";
+import hobonichi5YearYaml from "../presets/hobonichi-5year.yaml?raw";
 import weeklySlimYaml from "../presets/weekly-slim.yaml?raw";
+import stdComponentsYaml from "../std/components.yaml?raw";
 import {
   type ConfigStore,
   handleMcpRequest,
   isValidShortId,
   saveValidatedConfig,
 } from "../src/ai-service.js";
+import { parseStdComponentsYaml, registerStdComponents } from "../src/std.js";
+
+registerStdComponents(parseStdComponentsYaml(stdComponentsYaml));
 
 export interface Env {
   CONFIGS: KVNamespace;
@@ -92,6 +98,8 @@ export default {
         guideMarkdown: aiGuideMd,
         presets: {
           "weekly-slim": weeklySlimYaml,
+          "hobonichi-5year": hobonichi5YearYaml,
+          "grid-fit-demo": gridFitDemoYaml,
         },
       });
 

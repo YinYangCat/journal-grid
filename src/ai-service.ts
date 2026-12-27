@@ -1,6 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import { buildJournalPlan } from "./planner.js";
-import { type DeepPartial, type JournalConfig, resolveConfig } from "./schema.js";
+import { type RawJournalConfig, resolveConfig } from "./schema.js";
 
 export const MAX_YAML_BYTES = 128 * 1024; // 128 KB cap to stay well inside free-tier KV limits
 export const CONFIG_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
@@ -22,6 +22,8 @@ export interface ConfigSummary {
   end_date: string;
   total_pages: number;
   sample_page_names: string[];
+  warning_count: number;
+  warnings: string[];
 }
 
 export type ValidationResult =
@@ -100,10 +102,12 @@ export function validateYamlConfig(yamlText: string): ValidationResult {
   }
 
   try {
-    const config = resolveConfig(parsed as DeepPartial<JournalConfig>);
+    const config = resolveConfig(parsed as RawJournalConfig);
     const plan = buildJournalPlan(config);
     const totalPages = plan.units.reduce((acc, u) => acc + (u.kind === "spread" ? 2 : 1), 0);
     const samplePageNames = plan.units.slice(0, 12).map((u) => u.bookmark);
+    const allWarnings = plan.warnings ?? [];
+    const uniqueWarnings = Array.from(new Set(allWarnings.map((w) => w.message))).slice(0, 5);
 
     return {
       ok: true,
@@ -117,6 +121,8 @@ export function validateYamlConfig(yamlText: string): ValidationResult {
         end_date: plan.meta.end_date,
         total_pages: totalPages,
         sample_page_names: samplePageNames,
+        warning_count: allWarnings.length,
+        warnings: uniqueWarnings,
       },
     };
   } catch (err) {
@@ -161,13 +167,13 @@ const MCP_TOOLS = [
   {
     name: "get_preset",
     description:
-      "Fetch a working starter JournalGrid YAML preset (e.g. 'weekly-slim') to adapt instead of writing YAML from scratch.",
+      "Fetch a working starter JournalGrid v2 YAML preset ('weekly-slim', 'hobonichi-5year', or 'grid-fit-demo') to adapt instead of writing YAML from scratch.",
     inputSchema: {
       type: "object",
       properties: {
         name: {
           type: "string",
-          description: "Preset name (default: 'weekly-slim').",
+          description: "Preset name: 'weekly-slim' (default), 'hobonichi-5year', or 'grid-fit-demo'.",
         },
       },
       additionalProperties: false,
@@ -332,15 +338,20 @@ export async function handleMcpRequest(
         }
 
         const s = saved.summary;
-        const msg = [
+        const lines = [
           "Valid JournalGrid config saved!",
           `Preview URL: ${saved.preview_url}`,
           `Config ID: ${saved.id} (expires in 30 days)`,
           `Paper: ${s.paper} (${s.width_mm}x${s.height_mm}mm, ${s.page_mode})`,
           `Dates: ${s.start_date} to ${s.end_date} (${s.total_pages} pages total)`,
           `First pages: ${s.sample_page_names.join(", ")}`,
-        ].join("\n");
-        return rpcOk(req.id, toolText(msg));
+        ];
+        if (s.warning_count > 0) {
+          lines.push(
+            `Warnings (${s.warning_count} total): ${s.warnings.join(" | ")}`,
+          );
+        }
+        return rpcOk(req.id, toolText(lines.join("\n")));
       }
 
       if (name === "get_config") {
