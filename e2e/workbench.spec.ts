@@ -142,6 +142,8 @@ test("shared design is selected in the preset menu and restored by Reset", async
   await expect(page.locator(".page-label")).toContainText("Edited");
   await page.locator("#reset-btn").click();
   await expect(page.locator(".page-label")).toContainText("Notes");
+});
+
 /**
  * Checks that a CORS/network-blocked YAML .ics link surfaces an explicit error
  * and resolves cleanly when the user uploads the .ics file directly on that pill.
