@@ -142,4 +142,34 @@ test("shared design is selected in the preset menu and restored by Reset", async
   await expect(page.locator(".page-label")).toContainText("Edited");
   await page.locator("#reset-btn").click();
   await expect(page.locator(".page-label")).toContainText("Notes");
+/**
+ * Checks that a CORS/network-blocked YAML .ics link surfaces an explicit error
+ * and resolves cleanly when the user uploads the .ics file directly on that pill.
+ */
+test("blocked YAML .ics URL shows explicit error and accepts inline .ics upload", async ({ page }) => {
+  const pill = page.locator("#ics-list .ics-pill-error").first();
+  await expect(pill).toBeVisible();
+  await expect(pill.locator(".ics-pill-error-msg")).toContainText("Blocked by CORS");
+  await expect(pill.locator(".ics-action-link")).toHaveAttribute("href", /calendar\.google\.com/);
+
+  const sampleIcs = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:20270101",
+    "DTEND;VALUE=DATE:20270102",
+    "SUMMARY:New Year Day",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  await pill.locator('input[type="file"]').setInputFiles({
+    name: "holidays.ics",
+    mimeType: "text/calendar",
+    buffer: Buffer.from(sampleIcs, "utf8"),
+  });
+
+  await expect(page.locator("#ics-list .ics-pill-error")).toHaveCount(0);
+  await expect(page.locator("#ics-list .ics-pill").first()).toContainText("1 · file");
+  await expect(page.locator("#status-pill")).toContainText("Ready");
 });

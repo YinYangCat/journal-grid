@@ -357,6 +357,7 @@ const importedCalendars: ImportedCalendar[] = [];
 const icsUrlCache = new Map<string, CalendarEventConfig[]>();
 const icsUrlErrors = new Map<string, string>();
 const icsUrlInFlight = new Set<string>();
+const icsUrlFromFile = new Set<string>();
 
 function setStatus(text: string, state: "idle" | "ok" | "err" = "idle"): void {
   statusPill.textContent = text;
@@ -488,28 +489,64 @@ function renderStructureList(plan: JournalPlan): void {
   spreadList.appendChild(frag);
 }
 
+function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function bindIcsFileToUrl(url: string, file: File): Promise<void> {
+  try {
+    const text = await file.text();
+    if (!text.includes("BEGIN:VCALENDAR")) {
+      icsUrlErrors.set(url, "Selected file is not a valid .ics calendar.");
+      renderIcsList();
+      return;
+    }
+    const events = parseIcsEvents(text);
+    icsUrlCache.set(url, events);
+    icsUrlFromFile.add(url);
+    icsUrlErrors.delete(url);
+    renderIcsList();
+    triggerPreview();
+  } catch (err) {
+    icsUrlErrors.set(
+      url,
+      `Could not read .ics file: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    renderIcsList();
+  }
+}
+
 async function fetchIcsUrl(url: string): Promise<void> {
   if (icsUrlCache.has(url) || icsUrlInFlight.has(url)) return;
   icsUrlInFlight.add(url);
   icsUrlErrors.delete(url);
+  renderIcsList();
   try {
     // In local `npm run web:dev`, use Vite's /api/ics proxy to avoid Google Calendar CORS blocks;
-    // on static GitHub Pages, fall back to direct fetch (works for CORS-enabled URLs).
+    // on static GitHub Pages, try direct fetch first and require a local .ics upload if CORS blocks it.
     const endpoint = import.meta.env.DEV
       ? `/api/ics?url=${encodeURIComponent(url)}`
       : url;
     const resp = await fetch(endpoint);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
+    if (!text.includes("BEGIN:VCALENDAR")) {
+      throw new Error("Response is not a valid .ics calendar");
+    }
     const events = parseIcsEvents(text);
     icsUrlCache.set(url, events);
+    icsUrlFromFile.delete(url);
   } catch (err) {
+    const isNetworkOrCors = err instanceof TypeError;
     const msg =
-      import.meta.env.DEV
-        ? err instanceof Error
-          ? err.message
-          : String(err)
-        : "Blocked by CORS on static host — download .ics and use + File";
+      !import.meta.env.DEV && isNetworkOrCors
+        ? "Blocked by CORS — download the .ics file and upload it here."
+        : `${err instanceof Error ? err.message : String(err)} — download the .ics file and upload it here.`;
     icsUrlErrors.set(url, msg);
   } finally {
     icsUrlInFlight.delete(url);
@@ -627,14 +664,63 @@ function renderIcsList(): void {
       badge.className = "panel-hint";
       const cached = icsUrlCache.get(src.url);
       const err = icsUrlErrors.get(src.url);
+      const srcUrl = src.url;
       badge.textContent = err
-        ? "CORS/err"
+        ? "Needs .ics"
         : cached
-          ? `${cached.length} · YAML`
+          ? `${cached.length} · ${icsUrlFromFile.has(srcUrl) ? "file" : "YAML"}`
           : "loading…";
-      if (err) badge.title = err;
+      if (err) badge.classList.add("ics-badge-error");
       top.append(dot, title, badge);
       pill.appendChild(top);
+
+      if (err) {
+        pill.classList.add("ics-pill-error");
+        const errBox = document.createElement("div");
+        errBox.className = "ics-pill-error-msg";
+        errBox.setAttribute("role", "alert");
+        errBox.textContent = err;
+
+        const actions = document.createElement("div");
+        actions.className = "ics-pill-actions";
+
+        if (isSafeHttpUrl(srcUrl)) {
+          const dlLink = document.createElement("a");
+          dlLink.className = "ics-action-link";
+          dlLink.href = srcUrl;
+          dlLink.target = "_blank";
+          dlLink.rel = "noopener noreferrer";
+          dlLink.textContent = "Download .ics ↗";
+          actions.appendChild(dlLink);
+        }
+
+        const uploadLabel = document.createElement("label");
+        uploadLabel.className = "ics-action-upload";
+        uploadLabel.textContent = "Upload .ics";
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = ".ics,text/calendar";
+        fileInput.hidden = true;
+        fileInput.addEventListener("change", () => {
+          const file = fileInput.files?.[0];
+          fileInput.value = "";
+          if (file) void bindIcsFileToUrl(srcUrl, file);
+        });
+        uploadLabel.appendChild(fileInput);
+
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "ics-action-btn";
+        retryBtn.textContent = "Retry";
+        retryBtn.addEventListener("click", () => {
+          icsUrlErrors.delete(srcUrl);
+          void fetchIcsUrl(srcUrl);
+        });
+
+        actions.append(uploadLabel, retryBtn);
+        pill.append(errBox, actions);
+      }
+
       icsList.appendChild(pill);
     }
   } catch {
