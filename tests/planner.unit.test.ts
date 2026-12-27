@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseIcsEvents } from "../src/ics.js";
+import { addDays, daysInMonth, formatIsoDate, isoWeekNumber, parseIsoDate, startOfWeek } from "../src/planner.js";
+import { resolveConfig } from "../src/schema.js";
+
+test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors, and reserved calendar bg", () => {
+  assert.throws(
+    () =>
+      resolveConfig({
+        pages: [{ page: { text: "Hi", x_align: 1.5 } }],
+      }),
+    /x_align must be a number in \[0, 1\]/,
+  );
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        pages: [{ page: { rows: "days_of_week" } }],
+      }),
+    /requires weekly scope/,
+  );
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        pages: [{ name: "{{iso_week}}", page: { text: "Hi" } }],
+      }),
+    /Invalid token/,
+  );
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        theme: { accent: "red" },
+      }),
+    /6-digit hex color/,
+  );
+
+  assert.throws(
+    () =>
+      resolveConfig({
+        calendar: {
+          ics: [{ name: "Bad", url: "https://example.com/a.ics", bg_color: "#B84A39" }],
+        },
+      }),
+    /reserved day font color/,
+  );
+});
+
+test("ISO week numbers match standard calendar values", () => {
+  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
+  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-04")), { week: 1, year: 2027 });
+});
+
+for (const [year, days] of [[1900, 28], [2000, 29], [2027, 28], [2028, 29]] as const) {
+  test(`February ${year} has ${days} days`, () => {
+    assert.equal(daysInMonth(year, 2), days);
+  });
+}
+
+test("date arithmetic crosses New Year without mutating its input", () => {
+  const start = parseIsoDate("2028-01-01");
+  assert.equal(formatIsoDate(addDays(start, -1)), "2027-12-31");
+  assert.equal(formatIsoDate(start), "2028-01-01");
+});
+
+test("Sunday belongs to different weeks under Monday and Sunday starts", () => {
+  const sunday = parseIsoDate("2027-01-03");
+  assert.equal(formatIsoDate(startOfWeek(sunday, "monday")), "2026-12-28");
+  assert.equal(formatIsoDate(startOfWeek(sunday, "sunday")), "2027-01-03");
+});
+
+test("December can fall in the next ISO week year", () => {
+  assert.deepEqual(isoWeekNumber(parseIsoDate("2024-12-30")), { week: 1, year: 2025 });
+});
+
+for (const x_align of [0, 1]) {
+  test(`alignment accepts endpoint ${x_align}`, () => {
+    resolveConfig({ pages: [{ page: { text: "Edge", x_align } }] });
+  });
+}
+
+function event(fields: string) {
+  return `BEGIN:VEVENT\r\n${fields}\r\nEND:VEVENT`;
+}
+
+test("all-day ICS excludes DTEND across leap day", () => {
+  const input = event("DTSTART;VALUE=DATE:20280228\nDTEND;VALUE=DATE:20280301\nSUMMARY:Trip");
+  assert.deepEqual(parseIcsEvents(input), [
+    { date: "2028-02-28", label: "Trip" },
+    { date: "2028-02-29", label: "Trip" },
+  ]);
+});
+
+test("ICS unfolds and unescapes a title and preserves the calendar color", () => {
+  const input = event("DTSTART;TZID=Asia/Bangkok:20270102T080000\nSUMMARY:Tea\\, co\r\n ffee");
+  assert.deepEqual(parseIcsEvents(input, "#abcdef"), [
+    { date: "2027-01-02", label: "Tea, coffee", color: "#abcdef" },
+  ]);
+});
+
+test("incomplete ICS events cannot inherit the preceding title or date", () => {
+  const input = [event("DTSTART:20270101T080000Z\nSUMMARY:OK"), event("DTSTART:20270102"), event("SUMMARY:Missing")];
+  assert.deepEqual(parseIcsEvents(input.join("\n")), [{ date: "2027-01-01", label: "OK" }]);
+});

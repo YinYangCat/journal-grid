@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,8 +9,6 @@ import { parseIcsEvents } from "../src/ics.js";
 import { imposeJournalPlan } from "../src/impose.js";
 import {
   buildJournalPlan,
-  isoWeekNumber,
-  parseIsoDate,
   type ResolvedCell,
   type ResolvedTable,
   type ResolvedTextItem,
@@ -20,14 +18,15 @@ import { type DeepPartial, type JournalConfig, resolveConfig } from "../src/sche
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string): number {
-  const dir = path.join(REPO_ROOT, "out", ".test-tmp");
-  mkdirSync(dir, { recursive: true });
+  const out = path.join(REPO_ROOT, "out");
+  mkdirSync(out, { recursive: true });
+  const dir = mkdtempSync(path.join(out, "pdf-test-"));
   const planPath = path.join(dir, `${tag}.plan.json`);
   const pdfPath = path.join(dir, `${tag}.pdf`);
-  writeFileSync(planPath, JSON.stringify(plan), "utf8");
   const relPlan = "/" + path.relative(REPO_ROOT, planPath).split(path.sep).join("/");
 
   try {
+    writeFileSync(planPath, JSON.stringify(plan), "utf8");
     execFileSync(
       "typst",
       [
@@ -47,10 +46,16 @@ function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string
     const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
     const match = /Pages:\s+(\d+)/.exec(info);
     assert.ok(match, `pdfinfo did not report page count:\n${info}`);
+    if (plan.imposition) {
+      const size = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(info);
+      assert.ok(size, info);
+      const { sheet_width_mm, sheet_height_mm } = plan.imposition;
+      assert.ok(Math.abs(Number(size[1]) * 25.4 / 72 - sheet_width_mm) < 0.01, info);
+      assert.ok(Math.abs(Number(size[2]) * 25.4 / 72 - sheet_height_mm) < 0.01, info);
+    }
     return Number(match[1]);
   } finally {
-    rmSync(planPath, { force: true });
-    rmSync(pdfPath, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -60,50 +65,6 @@ function findFirstTable(cell: ResolvedCell): ResolvedTable | null {
   }
   return null;
 }
-
-test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors, and reserved calendar bg", () => {
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ page: { text: "Hi", x_align: 1.5 } }],
-      }),
-    /x_align must be a number in \[0, 1\]/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ page: { rows: "days_of_week" } }],
-      }),
-    /requires weekly scope/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ name: "{{iso_week}}", page: { text: "Hi" } }],
-      }),
-    /Invalid token/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        theme: { accent: "red" },
-      }),
-    /6-digit hex color/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        calendar: {
-          ics: [{ name: "Bad", url: "https://example.com/a.ics", bg_color: "#B84A39" }],
-        },
-      }),
-    /reserved day font color/,
-  );
-});
 
 test("top-down inheritance and Ergogen column -> row single-cell overrides work cleanly", () => {
   const cfg = resolveConfig({
@@ -684,9 +645,4 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
 
   const pdfPages = compilePlanToPdf(loose, "impose-loose-a4");
   assert.equal(pdfPages, 2);
-});
-
-test("ISO week numbers match standard calendar values", () => {
-  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
-  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-04")), { week: 1, year: 2027 });
 });
