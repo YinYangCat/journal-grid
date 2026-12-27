@@ -279,6 +279,8 @@ const scopeSelect = document.getElementById("scope-select") as HTMLSelectElement
 const autoToggle = document.getElementById("auto-toggle") as HTMLInputElement;
 const statusPill = document.getElementById("status-pill") as HTMLSpanElement;
 const generateBtn = document.getElementById("generate-btn") as HTMLButtonElement;
+const shareConfigBtn = document.getElementById("share-config-btn") as HTMLButtonElement;
+const shareConfigStatus = document.getElementById("share-config-status") as HTMLSpanElement;
 const downloadYamlIcon = document.getElementById("download-yaml-icon") as HTMLButtonElement;
 const zoomOutBtn = document.getElementById("zoom-out") as HTMLButtonElement;
 const zoomInBtn = document.getElementById("zoom-in") as HTMLButtonElement;
@@ -1249,6 +1251,93 @@ copyAiGuideBtn.addEventListener("click", async () => {
   }
 });
 
+const MCP_API_BASE = (() => {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("api")?.trim();
+  if (fromQuery) return fromQuery.replace(/\/+$/, "");
+  const fromEnv = (import.meta.env.VITE_MCP_API_URL as string | undefined)?.trim();
+  if (fromEnv) return fromEnv.replace(/\/+$/, "");
+  if (import.meta.env.DEV) return "http://127.0.0.1:8787";
+  return "";
+})();
+
+async function loadSharedConfigFromUrl(): Promise<boolean> {
+  const id = new URLSearchParams(window.location.search).get("id")?.trim().toLowerCase();
+  if (!id) return false;
+  if (!/^[a-z0-9]{6,16}$/.test(id)) {
+    errorBar.textContent = `Invalid shared config ID "${id}".`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+  if (!MCP_API_BASE) {
+    errorBar.textContent = `Cannot load shared config "${id}": Worker API URL is not configured.`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+
+  setStatus(`Loading shared config ${id}…`, "busy");
+  try {
+    const res = await fetch(`${MCP_API_BASE}/api/configs/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      throw new Error(res.status === 404 ? "config not found or expired" : `HTTP ${res.status}`);
+    }
+    const yamlText = await res.text();
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: yamlText },
+    });
+    localStorage.setItem(STORAGE_KEY, yamlText);
+    errorBar.classList.add("hidden");
+    triggerPreview();
+    return true;
+  } catch (err) {
+    errorBar.textContent = `Could not load shared config "${id}": ${err instanceof Error ? err.message : String(err)}`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+}
+
+shareConfigBtn.addEventListener("click", async () => {
+  if (!MCP_API_BASE) {
+    errorBar.textContent =
+      "Share ID requires the JournalGrid Worker API (not configured yet on this build).";
+    errorBar.classList.remove("hidden");
+    return;
+  }
+
+  shareConfigBtn.disabled = true;
+  shareConfigStatus.textContent = "Saving…";
+  try {
+    const res = await fetch(`${MCP_API_BASE}/api/configs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ yaml: editor.state.doc.toString() }),
+    });
+    const data = (await res.json()) as { ok: boolean; id?: string; error?: string };
+    if (!res.ok || !data.ok || !data.id) {
+      throw new Error(data.error ?? `HTTP ${res.status}`);
+    }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("id", data.id);
+    window.history.replaceState(null, "", nextUrl.toString());
+    errorBar.classList.add("hidden");
+    try {
+      await navigator.clipboard.writeText(data.id);
+      shareConfigStatus.textContent = `ID: ${data.id} ✓`;
+    } catch {
+      shareConfigStatus.textContent = `ID: ${data.id}`;
+    }
+    window.setTimeout(() => {
+      shareConfigStatus.textContent = "Share ID";
+    }, 3000);
+  } catch (err) {
+    errorBar.textContent = `Share ID failed: ${err instanceof Error ? err.message : String(err)}`;
+    errorBar.classList.remove("hidden");
+    shareConfigStatus.textContent = "Share ID";
+  } finally {
+    shareConfigBtn.disabled = false;
+  }
+});
+
 icsUrlAddBtn.addEventListener("click", () => addIcsUrlToYaml(icsUrlInput.value));
 icsUrlInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -1277,4 +1366,6 @@ icsInput.addEventListener("change", async () => {
 
 renderIcsList();
 applyZoom();
-triggerPreview();
+void loadSharedConfigFromUrl().then((loaded) => {
+  if (!loaded) triggerPreview();
+});
