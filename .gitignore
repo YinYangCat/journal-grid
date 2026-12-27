@@ -1,4 +1,7 @@
 node_modules/
+worker/node_modules/
+.wrangler/
+.cloudflare/
 dist/
 dist-web/
 out/

@@ -279,6 +279,8 @@ const scopeSelect = document.getElementById("scope-select") as HTMLSelectElement
 const autoToggle = document.getElementById("auto-toggle") as HTMLInputElement;
 const statusPill = document.getElementById("status-pill") as HTMLSpanElement;
 const generateBtn = document.getElementById("generate-btn") as HTMLButtonElement;
+const shareConfigBtn = document.getElementById("share-config-btn") as HTMLButtonElement;
+const shareConfigStatus = document.getElementById("share-config-status") as HTMLSpanElement;
 const downloadYamlIcon = document.getElementById("download-yaml-icon") as HTMLButtonElement;
 const zoomOutBtn = document.getElementById("zoom-out") as HTMLButtonElement;
 const zoomInBtn = document.getElementById("zoom-in") as HTMLButtonElement;
@@ -294,8 +296,14 @@ const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlSamplePdfBtn = document.getElementById("dl-sample-pdf") as HTMLButtonElement;
 const dlSamplePdfStatus = document.getElementById("dl-sample-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
+const aiGuideWrap = document.getElementById("ai-guide-wrap") as HTMLDivElement;
+const aiGuideToggleBtn = document.getElementById("ai-guide-toggle") as HTMLButtonElement;
+const aiGuideCloseBtn = document.getElementById("ai-guide-close") as HTMLButtonElement;
 const copyAiGuideBtn = document.getElementById("copy-ai-guide") as HTMLButtonElement;
 const copyAiGuideStatus = document.getElementById("copy-ai-guide-status") as HTMLSpanElement;
+const copyMcpUrlBtn = document.getElementById("copy-mcp-url") as HTMLButtonElement;
+const copyMcpUrlStatus = document.getElementById("copy-mcp-url-status") as HTMLSpanElement;
+const mcpEndpointCode = document.getElementById("mcp-endpoint-code") as HTMLElement;
 const printModeSelect = document.getElementById("print-mode") as HTMLSelectElement;
 const printOptsEl = document.getElementById("print-opts") as HTMLDivElement;
 const printSheetSelect = document.getElementById("print-sheet") as HTMLSelectElement;
@@ -1237,15 +1245,141 @@ const downloadYaml = () => {
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
 
+const setAiGuideOpen = (open: boolean): void => {
+  aiGuideWrap.classList.toggle("open", open);
+  aiGuideToggleBtn.setAttribute("aria-expanded", String(open));
+};
+
+aiGuideToggleBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setAiGuideOpen(!aiGuideWrap.classList.contains("open"));
+});
+
+aiGuideCloseBtn.addEventListener("click", () => setAiGuideOpen(false));
+
+document.addEventListener("click", (e) => {
+  if (!aiGuideWrap.classList.contains("open")) return;
+  if (!aiGuideWrap.contains(e.target as Node)) setAiGuideOpen(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && aiGuideWrap.classList.contains("open")) setAiGuideOpen(false);
+});
+
 copyAiGuideBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(aiGuideMd);
-    copyAiGuideStatus.textContent = "Copied ✓";
+    copyAiGuideStatus.textContent = "Copied AI Guide ✓";
     window.setTimeout(() => {
-      copyAiGuideStatus.textContent = "AI Guide ⎘";
+      copyAiGuideStatus.textContent = "Copy AI Guide ⎘";
     }, 1800);
   } catch {
     downloadBlob(new Blob([aiGuideMd], { type: "text/markdown;charset=utf-8" }), "AI_GUIDE.md");
+  }
+});
+
+const DEFAULT_PROD_MCP_API_URL = "https://journal-grid-mcp.khemi.workers.dev";
+
+const MCP_API_BASE = (() => {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("api")?.trim();
+  if (fromQuery) return fromQuery.replace(/\/+$/, "");
+  const fromEnv = (import.meta.env.VITE_MCP_API_URL as string | undefined)?.trim();
+  if (fromEnv) return fromEnv.replace(/\/+$/, "");
+  if (import.meta.env.DEV) return "http://127.0.0.1:8787";
+  return DEFAULT_PROD_MCP_API_URL;
+})();
+
+const MCP_ENDPOINT_URL = `${MCP_API_BASE || DEFAULT_PROD_MCP_API_URL}/mcp`;
+mcpEndpointCode.textContent = MCP_ENDPOINT_URL;
+
+copyMcpUrlBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(MCP_ENDPOINT_URL);
+    copyMcpUrlStatus.textContent = "Copied ✓";
+    window.setTimeout(() => {
+      copyMcpUrlStatus.textContent = "Copy MCP URL ⎘";
+    }, 1800);
+  } catch {
+    errorBar.textContent = `Copy failed — MCP URL: ${MCP_ENDPOINT_URL}`;
+    errorBar.classList.remove("hidden");
+  }
+});
+
+async function loadSharedConfigFromUrl(): Promise<boolean> {
+  const id = new URLSearchParams(window.location.search).get("id")?.trim().toLowerCase();
+  if (!id) return false;
+  if (!/^[a-z0-9]{6,16}$/.test(id)) {
+    errorBar.textContent = `Invalid shared config ID "${id}".`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+  if (!MCP_API_BASE) {
+    errorBar.textContent = `Cannot load shared config "${id}": Worker API URL is not configured.`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+
+  setStatus(`Loading shared config ${id}…`, "busy");
+  try {
+    const res = await fetch(`${MCP_API_BASE}/api/configs/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      throw new Error(res.status === 404 ? "config not found or expired" : `HTTP ${res.status}`);
+    }
+    const yamlText = await res.text();
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: yamlText },
+    });
+    localStorage.setItem(STORAGE_KEY, yamlText);
+    errorBar.classList.add("hidden");
+    triggerPreview();
+    return true;
+  } catch (err) {
+    errorBar.textContent = `Could not load shared config "${id}": ${err instanceof Error ? err.message : String(err)}`;
+    errorBar.classList.remove("hidden");
+    return false;
+  }
+}
+
+shareConfigBtn.addEventListener("click", async () => {
+  if (!MCP_API_BASE) {
+    errorBar.textContent =
+      "Share ID requires the JournalGrid Worker API (not configured yet on this build).";
+    errorBar.classList.remove("hidden");
+    return;
+  }
+
+  shareConfigBtn.disabled = true;
+  shareConfigStatus.textContent = "Saving…";
+  try {
+    const res = await fetch(`${MCP_API_BASE}/api/configs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ yaml: editor.state.doc.toString() }),
+    });
+    const data = (await res.json()) as { ok: boolean; id?: string; error?: string };
+    if (!res.ok || !data.ok || !data.id) {
+      throw new Error(data.error ?? `HTTP ${res.status}`);
+    }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("id", data.id);
+    window.history.replaceState(null, "", nextUrl.toString());
+    errorBar.classList.add("hidden");
+    try {
+      await navigator.clipboard.writeText(data.id);
+      shareConfigStatus.textContent = `ID: ${data.id} ✓`;
+    } catch {
+      shareConfigStatus.textContent = `ID: ${data.id}`;
+    }
+    window.setTimeout(() => {
+      shareConfigStatus.textContent = "Share ID";
+    }, 3000);
+  } catch (err) {
+    errorBar.textContent = `Share ID failed: ${err instanceof Error ? err.message : String(err)}`;
+    errorBar.classList.remove("hidden");
+    shareConfigStatus.textContent = "Share ID";
+  } finally {
+    shareConfigBtn.disabled = false;
   }
 });
 
@@ -1277,4 +1411,6 @@ icsInput.addEventListener("change", async () => {
 
 renderIcsList();
 applyZoom();
-triggerPreview();
+void loadSharedConfigFromUrl().then((loaded) => {
+  if (!loaded) triggerPreview();
+});

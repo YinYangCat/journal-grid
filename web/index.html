@@ -39,21 +39,61 @@
       <section class="pane pane-editor">
         <div id="editor-host" class="editor-host"></div>
         <div class="editor-footer">
-          <div class="ai-guide-wrap">
-            <button id="copy-ai-guide" class="btn btn-ai" type="button">
-              <span id="copy-ai-guide-status">AI Guide ⎘</span>
+          <div id="ai-guide-wrap" class="ai-guide-wrap">
+            <button
+              id="ai-guide-toggle"
+              class="btn btn-ai"
+              type="button"
+              aria-expanded="false"
+              aria-controls="ai-guide-popover"
+            >
+              <span>AI Guide ▾</span>
             </button>
-            <div class="ai-guide-tooltip" role="tooltip">
-              <strong>New to JournalGrid's Universal Tabular YAML?</strong>
-              <p>
-                This uses a brand-new Cell/Table config schema that AI models don't know yet.
-                Click to copy <b>AI_GUIDE.md</b>, paste it into ChatGPT, Claude, or Gemini,
-                and describe your ideal journal so your AI can write valid YAML for you.
-              </p>
+            <div id="ai-guide-popover" class="ai-guide-popover" role="dialog" aria-label="AI Guide & MCP Setup">
+              <div class="ai-guide-popover-head">
+                <strong>Build Journals with AI</strong>
+                <button id="ai-guide-close" class="btn btn-ghost btn-sm" type="button" title="Close">✕</button>
+              </div>
+              <div class="ai-guide-section">
+                <div class="ai-guide-section-title">1. Claude.ai, ChatGPT &amp; Coding Agents (Recommended · MCP)</div>
+                <p>
+                  Connect our Remote MCP server so your AI validates YAML automatically and gives you a
+                  1-click preview link (zero copy-paste):
+                </p>
+                <ul class="ai-guide-steps">
+                  <li><b>Claude.ai:</b> Settings → Connectors → Add custom connector</li>
+                  <li><b>ChatGPT:</b> Apps / Plugins → Add custom MCP server</li>
+                  <li><b>Coding Agents:</b> Paste the URL below and ask your agent to add it</li>
+                </ul>
+                <div class="ai-mcp-row">
+                  <code id="mcp-endpoint-code" class="ai-mcp-url">https://journal-grid-mcp.khemi.workers.dev/mcp</code>
+                  <button id="copy-mcp-url" class="btn btn-mcp-copy" type="button">
+                    <span id="copy-mcp-url-status">Copy MCP URL ⎘</span>
+                  </button>
+                </div>
+              </div>
+              <div class="ai-guide-section">
+                <div class="ai-guide-section-title">2. Other AI Chats (Gemini Web, Free Tiers, etc.)</div>
+                <p>
+                  Copy the full JournalGrid YAML guide and paste it into any AI chat, then describe the
+                  journal you want.
+                </p>
+                <button id="copy-ai-guide" class="btn btn-ai ai-guide-copy-full" type="button">
+                  <span id="copy-ai-guide-status">Copy AI Guide ⎘</span>
+                </button>
+              </div>
             </div>
           </div>
           <button id="generate-btn" class="btn btn-primary">
             Generate <kbd>Ctrl ↵</kbd>
+          </button>
+          <button
+            id="share-config-btn"
+            class="btn btn-icon"
+            type="button"
+            title="Save current YAML and copy a short Config ID to paste back into AI chat"
+          >
+            <span id="share-config-status">Share ID</span>
           </button>
           <button id="download-yaml-icon" class="btn btn-icon" title="Download config.yaml">
             YAML ↓

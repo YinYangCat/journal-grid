@@ -209,56 +209,134 @@ body.is-resizing .pane {
   display: flex;
 }
 
-.btn-ai {
-  background: #d97706;
-  border-color: #d97706;
-  color: #ffffff;
+.btn.btn-ai {
+  background: #eab308;
+  border-color: #eab308;
+  color: #111827;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.btn-ai:hover {
-  background: #ea8c16;
-  border-color: #ea8c16;
+.btn.btn-ai:hover {
+  background: #facc15;
+  border-color: #facc15;
   filter: none;
 }
 
-.ai-guide-tooltip {
+.ai-guide-popover {
   display: none;
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(100% + 6px);
-  z-index: 50;
+  bottom: calc(100% + 8px);
+  z-index: 60;
   background: #14161b;
-  border: 1px solid #d97706;
-  border-radius: 6px;
-  padding: 9px 11px;
-  font-size: 11.5px;
-  line-height: 1.45;
+  border: 1.5px solid #eab308;
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--text);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
 }
 
-.ai-guide-tooltip strong {
+.ai-guide-wrap.open .ai-guide-popover {
   display: block;
-  color: #fbbf24;
-  margin-bottom: 4px;
 }
 
-.ai-guide-tooltip p {
-  margin: 0;
+.ai-guide-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-guide-popover-head strong {
+  font-size: 14.5px;
+  color: #facc15;
+}
+
+.ai-guide-section {
+  padding: 8px 0;
+}
+
+.ai-guide-section + .ai-guide-section {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 12px;
+}
+
+.ai-guide-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.ai-guide-popover p {
+  margin: 0 0 8px 0;
   color: var(--text-muted);
 }
 
-.ai-guide-tooltip b {
+.ai-guide-steps {
+  margin: 0 0 10px 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+}
+
+.ai-guide-steps li {
+  margin-bottom: 3px;
+}
+
+.ai-guide-popover b,
+.ai-guide-popover code {
   color: var(--text);
 }
 
-.ai-guide-wrap:hover .ai-guide-tooltip,
-.ai-guide-wrap:focus-within .ai-guide-tooltip {
-  display: block;
+.ai-guide-popover code {
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 4px 7px;
+  border-radius: 4px;
+}
+
+.ai-mcp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ai-mcp-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.btn-mcp-copy {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  background: #eab308;
+  border-color: #eab308;
+  color: #111827;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn.btn-mcp-copy:hover {
+  background: #facc15;
+  border-color: #facc15;
+  filter: none;
+}
+
+.ai-guide-copy-full {
+  width: 100%;
+  padding: 7px 12px;
+  font-size: 13px;
 }
 
 .btn {
