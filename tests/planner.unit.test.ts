@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseIcsEvents } from "../src/ics.js";
-import { addDays, daysInMonth, formatIsoDate, isoWeekNumber, parseIsoDate, startOfWeek } from "../src/planner.js";
+import {
+  addDays,
+  buildJournalPlan,
+  daysInMonth,
+  formatIsoDate,
+  isoWeekNumber,
+  parseIsoDate,
+  startOfWeek,
+} from "../src/planner.js";
 import { resolveConfig } from "../src/schema.js";
 
 /**
- * Checks that invalid settings fail before the planner builds any pages.
- *
- * Each example isolates one error so the message identifies the offending rule.
+ * Checks that invalid settings and legacy v1 syntax fail before the planner builds any pages.
  */
-test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors, and reserved calendar bg", () => {
+test("resolveConfig validates [0,1] alignment, v2 repeat/rows, hex colors, and reserved calendar bg", () => {
   assert.throws(
     () =>
       resolveConfig({
@@ -23,15 +29,15 @@ test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors,
       resolveConfig({
         pages: [{ page: { rows: "days_of_week" } }],
       }),
-    /requires weekly scope/,
+    /must be a non-negative integer/,
   );
 
   assert.throws(
     () =>
       resolveConfig({
-        pages: [{ name: "{{iso_week}}", page: { text: "Hi" } }],
+        pages: [{ repeat: "monthly", page: { text: "Hi" } }],
       }),
-    /Invalid token/,
+    /must be a non-negative integer or a "\{\{ \.\.\. \}\}" expression/,
   );
 
   assert.throws(
@@ -54,9 +60,82 @@ test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors,
 });
 
 /**
+ * Checks that std/components.yaml is auto-loaded and user components can override it.
+ */
+test("resolveConfig auto-loads std components and allows user overrides", () => {
+  const cfg = resolveConfig({
+    components: {
+      "std.page_header": {
+        params: { title: "required" },
+        height: "12mm",
+        text: "Custom {{ params.title }}",
+      },
+    },
+  });
+  assert.ok(cfg.components["std.weekday_header"]);
+  assert.ok(cfg.components["std.month_matrix"]);
+  assert.ok(cfg.components["std.mini_cal"]);
+  assert.ok(cfg.components["std.calendar_legend"]);
+  assert.equal(cfg.components["std.page_header"]?.height, "12mm");
+});
+
+/**
+ * Checks component parameter validation, scope isolation, and recursion guard.
+ */
+test("components enforce required params, isolated scope, and max recursion depth", () => {
+  // Missing required param
+  const missingParamCfg = resolveConfig({
+    components: {
+      greeting: {
+        params: { who: "required" },
+        text: "Hi {{ params.who }}",
+      },
+    },
+    pages: [
+      {
+        page: {
+          use: "greeting",
+          with: {},
+        },
+      },
+    ],
+  });
+  assert.throws(() => buildJournalPlan(missingParamCfg), /requires parameter "who"/);
+
+  // Scope isolation: caller `let` variable does not leak into component scope
+  const leakCfg = resolveConfig({
+    components: {
+      leaky: {
+        params: {},
+        text: "{{ caller_secret }}",
+      },
+    },
+    pages: [
+      {
+        let: { caller_secret: "oops" },
+        page: {
+          use: "leaky",
+        },
+      },
+    ],
+  });
+  assert.throws(() => buildJournalPlan(leakCfg), /Unknown identifier "caller_secret"/);
+
+  // Infinite component recursion guard
+  const recursiveCfg = resolveConfig({
+    components: {
+      loop: {
+        params: {},
+        use: "loop",
+      },
+    },
+    pages: [{ page: { use: "loop" } }],
+  });
+  assert.throws(() => buildJournalPlan(recursiveCfg), /Maximum component recursion depth/);
+});
+
+/**
  * Checks when January switches from the previous ISO year to week 1.
- *
- * The first ISO week contains January 4, so January 1 can still be in week 53.
  */
 test("ISO week numbers match standard calendar values", () => {
   assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
@@ -65,10 +144,13 @@ test("ISO week numbers match standard calendar values", () => {
 
 /**
  * Checks ordinary years and the century exception to the leap year rule.
- *
- * Century years must be divisible by 400, which includes 2000 but excludes 1900.
  */
-for (const [year, days] of [[1900, 28], [2000, 29], [2027, 28], [2028, 29]] as const) {
+for (const [year, days] of [
+  [1900, 28],
+  [2000, 29],
+  [2027, 28],
+  [2028, 29],
+] as const) {
   test(`February ${year} has ${days} days`, () => {
     assert.equal(daysInMonth(year, 2), days);
   });
@@ -100,21 +182,11 @@ for (const x_align of [0, 1]) {
   });
 }
 
-/**
- * Wraps calendar fields in a single ICS event block.
- *
- * @param fields The event properties, separated by newlines.
- * @return A complete VEVENT block for the ICS parser.
- */
 function event(fields: string) {
   return `BEGIN:VEVENT\r\n${fields}\r\nEND:VEVENT`;
 }
 
-/**
- * Checks that a trip ending March 1 includes leap day and stops there.
- *
- * For all-day events, DTEND is the first day outside the event.
- */
+/** Checks that a trip ending March 1 includes leap day and stops there. */
 test("all-day ICS excludes DTEND across leap day", () => {
   const input = event("DTSTART;VALUE=DATE:20280228\nDTEND;VALUE=DATE:20280301\nSUMMARY:Trip");
   assert.deepEqual(parseIcsEvents(input), [
@@ -123,10 +195,7 @@ test("all-day ICS excludes DTEND across leap day", () => {
   ]);
 });
 
-/**
- * Checks that the parser rejoins a split word, restores the escaped comma,
- * and keeps the color supplied by the calendar.
- */
+/** Checks that the parser rejoins a split word, restores the escaped comma, and keeps the color. */
 test("ICS unfolds and unescapes a title and preserves the calendar color", () => {
   const input = event("DTSTART;TZID=Asia/Bangkok:20270102T080000\nSUMMARY:Tea\\, co\r\n ffee");
   assert.deepEqual(parseIcsEvents(input, "#abcdef"), [
@@ -134,11 +203,7 @@ test("ICS unfolds and unescapes a title and preserves the calendar color", () =>
   ]);
 });
 
-/**
- * Checks that each event starts with an empty title and date.
- *
- * Only the first event has both fields required to create a journal entry.
- */
+/** Checks that each event starts with an empty title and date. */
 test("incomplete ICS events cannot inherit the preceding title or date", () => {
   const input = [event("DTSTART:20270101T080000Z\nSUMMARY:OK"), event("DTSTART:20270102"), event("SUMMARY:Missing")];
   assert.deepEqual(parseIcsEvents(input.join("\n")), [{ date: "2027-01-01", label: "OK" }]);
