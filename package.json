@@ -6,12 +6,16 @@
   "description": "Configurable universal tabular journal PDF generator powered by TypeScript and Typst",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/tests/*.test.js",
+    "test": "npm run build && node --test dist/tests/*.unit.test.js dist/tests/*.integration.test.js",
     "generate": "npm run build && node dist/src/cli.js",
     "full": "npm run build && node dist/src/cli.js --config presets/weekly-slim.yaml --out out/weekly-slim.pdf",
     "web:dev": "vite",
     "web:build": "vite build",
-    "web:preview": "vite preview"
+    "web:preview": "vite preview",
+    "test:unit": "npm run build && node --test dist/tests/*.unit.test.js",
+    "test:integration": "npm run build && node --test dist/tests/*.integration.test.js",
+    "test:e2e": "npm run web:build && playwright test",
+    "test:all": "npm test && npm run test:e2e"
   },
   "devDependencies": {
     "@codemirror/lang-yaml": "^6.1.4",
@@ -19,6 +23,7 @@
     "@myriaddreamin/typst-ts-renderer": "^0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@myriaddreamin/typst.ts": "^0.7.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "codemirror": "^6.0.2",
     "typescript": "^7.1.2",

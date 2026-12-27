@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,8 +9,6 @@ import { parseIcsEvents } from "../src/ics.js";
 import { imposeJournalPlan } from "../src/impose.js";
 import {
   buildJournalPlan,
-  isoWeekNumber,
-  parseIsoDate,
   type ResolvedCell,
   type ResolvedTable,
   type ResolvedTextItem,
@@ -19,15 +17,26 @@ import { type DeepPartial, type JournalConfig, resolveConfig } from "../src/sche
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+/**
+ * Compiles a journal with Typst and reads the resulting PDF metadata.
+ *
+ * For print layouts, also checks the physical sheet dimensions. Temporary
+ * files are removed even if compilation or a size check fails.
+ *
+ * @param plan The journal pages and optional print layout to render.
+ * @param tag The filename stem for the temporary plan and PDF.
+ * @return The number of pages in the PDF, counting each printed side once.
+ */
 function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string): number {
-  const dir = path.join(REPO_ROOT, "out", ".test-tmp");
-  mkdirSync(dir, { recursive: true });
+  const out = path.join(REPO_ROOT, "out");
+  mkdirSync(out, { recursive: true });
+  const dir = mkdtempSync(path.join(out, "pdf-test-"));
   const planPath = path.join(dir, `${tag}.plan.json`);
   const pdfPath = path.join(dir, `${tag}.pdf`);
-  writeFileSync(planPath, JSON.stringify(plan), "utf8");
   const relPlan = "/" + path.relative(REPO_ROOT, planPath).split(path.sep).join("/");
 
   try {
+    writeFileSync(planPath, JSON.stringify(plan), "utf8");
     execFileSync(
       "typst",
       [
@@ -47,13 +56,25 @@ function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string
     const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
     const match = /Pages:\s+(\d+)/.exec(info);
     assert.ok(match, `pdfinfo did not report page count:\n${info}`);
+    if (plan.imposition) {
+      const size = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(info);
+      assert.ok(size, info);
+      const { sheet_width_mm, sheet_height_mm } = plan.imposition;
+      assert.ok(Math.abs(Number(size[1]) * 25.4 / 72 - sheet_width_mm) < 0.01, info);
+      assert.ok(Math.abs(Number(size[2]) * 25.4 / 72 - sheet_height_mm) < 0.01, info);
+    }
     return Number(match[1]);
   } finally {
-    rmSync(planPath, { force: true });
-    rmSync(pdfPath, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
+/**
+ * Finds the first table directly inside a cell.
+ *
+ * @param cell The resolved cell to search.
+ * @return The first child table, or null if the cell has none.
+ */
 function findFirstTable(cell: ResolvedCell): ResolvedTable | null {
   for (const ch of cell.children) {
     if (ch.kind === "table") return ch;
@@ -61,50 +82,12 @@ function findFirstTable(cell: ResolvedCell): ResolvedTable | null {
   return null;
 }
 
-test("resolveConfig validates [0,1] alignment, preset scope, tokens, hex colors, and reserved calendar bg", () => {
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ page: { text: "Hi", x_align: 1.5 } }],
-      }),
-    /x_align must be a number in \[0, 1\]/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ page: { rows: "days_of_week" } }],
-      }),
-    /requires weekly scope/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        pages: [{ name: "{{iso_week}}", page: { text: "Hi" } }],
-      }),
-    /Invalid token/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        theme: { accent: "red" },
-      }),
-    /6-digit hex color/,
-  );
-
-  assert.throws(
-    () =>
-      resolveConfig({
-        calendar: {
-          ics: [{ name: "Bad", url: "https://example.com/a.ics", bg_color: "#B84A39" }],
-        },
-      }),
-    /reserved day font color/,
-  );
-});
-
+/**
+ * Checks how a tracker cell combines inherited styles and local overrides.
+ *
+ * The first sleep entry has a custom background. The next entry should
+ * still use the default background.
+ */
 test("top-down inheritance and Ergogen column -> row single-cell overrides work cleanly", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
@@ -223,6 +206,10 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal(pages, 1);
 });
 
+/**
+ * Checks that text, margins, patterns and a floating calendar compile
+ * together and produce two PDF pages per journal unit.
+ */
 test("multi-text cells, child-owned margin, and patterned cell with floating mini_calendar compile cleanly", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
@@ -314,6 +301,7 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
   assert.equal(pages, plan.units.length * 2);
 });
 
+/** Checks that the planner creates a table row for February 29 in 2028. */
 test("leap year 2028 includes 29 body rows in February days_of_month table", () => {
   const cfg = resolveConfig({
     calendar: { year: 2028, start_date: "2028-02-01", end_date: "2028-02-29" },
@@ -336,6 +324,12 @@ test("leap year 2028 includes 29 body rows in February days_of_month table", () 
   assert.equal(tbl.cells.length, 29);
 });
 
+/**
+ * Checks that overlapping calendar events compile into a multi-page PDF.
+ *
+ * The page count checks compilation only. Badge colors and slice counts
+ * are outside this assertion.
+ */
 test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and compile in Typst", () => {
   const icsA = [
     "BEGIN:VCALENDAR",
@@ -414,6 +408,11 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
   assert.ok(pages >= 6);
 });
 
+/**
+ * Checks that the bundled weekly preset compiles in both page modes.
+ *
+ * In spread mode, each journal unit should occupy one PDF page.
+ */
 test("weekly-slim.yaml preset parses and compiles in Typst (single & spread)", () => {
   const fullRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/weekly-slim.yaml"), "utf8"),
@@ -439,6 +438,7 @@ test("weekly-slim.yaml preset parses and compiles in Typst (single & spread)", (
   assert.equal(spreadPages, spreadPlan.units.length);
 });
 
+/** Checks that a page with aligned squares and circles fits on one PDF page. */
 test("square and circle shape objects render inside cells with [0,1] alignment and compile in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
@@ -480,6 +480,10 @@ test("square and circle shape objects render inside cells with [0,1] alignment a
   assert.equal(pages, 1);
 });
 
+/**
+ * Checks that Typst can combine custom borders with independent font
+ * weight and style settings on one page.
+ */
 test("border style+weight+color and decoupled font_weight+font_style compile cleanly in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
@@ -524,6 +528,12 @@ test("border style+weight+color and decoupled font_weight+font_style compile cle
   assert.equal(pages, 1);
 });
 
+/**
+ * Checks that journal week numbers restart with the week containing January 1.
+ *
+ * January 3, 2028 starts the second journal week even though it is the
+ * first Monday of the year.
+ */
 test("week_num starts at 01 for Jan 1 and resets cleanly each calendar year in multi-year journals", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2028-01-10" },
@@ -546,6 +556,11 @@ test("week_num starts at 01 for Jan 1 and resets cleanly each calendar year in m
   assert.equal(w2028?.bookmark, "W02 (M1)");
 });
 
+/**
+ * Checks that two views of the same YAML calendar keep their own slices.
+ *
+ * The left page shows six workweeks. The right shows three full weeks.
+ */
 test("month_matrix supports NumPy 2D slicing (':, 0:4', ':, 0:5', [0, 3, 0, 7]) and reusable YAML anchors", () => {
   const yamlSrc = `
 calendar:
@@ -582,6 +597,11 @@ pages:
   assert.equal(pages, 2);
 });
 
+/**
+ * Checks the page pairs needed to fold four sheets into a 16-page booklet.
+ *
+ * Each sheet has two printable sides, so the PDF must contain eight pages.
+ */
 test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portrait and compiles in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
@@ -629,6 +649,13 @@ test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portra
   assert.equal(pdfPages, 8);
 });
 
+/**
+ * Checks that spreads start on facing pages and loose leaves line up
+ * after duplex printing.
+ *
+ * Mirroring the back positions puts page 2 behind page 1 and page 4
+ * behind page 3.
+ */
 test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loose-leaf duplex mirroring", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
@@ -684,9 +711,4 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
 
   const pdfPages = compilePlanToPdf(loose, "impose-loose-a4");
   assert.equal(pdfPages, 2);
-});
-
-test("ISO week numbers match standard calendar values", () => {
-  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-01")), { week: 53, year: 2026 });
-  assert.deepEqual(isoWeekNumber(parseIsoDate("2027-01-04")), { week: 1, year: 2027 });
 });

@@ -1,0 +1,95 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Blocks external HTTPS requests and waits for the workbench to be ready. */
+test.beforeEach(async ({ page }) => {
+  // The bundled preset references a public holiday feed. Keep tests offline.
+  await page.route("https://**", route => route.abort());
+  await page.goto("/");
+  await expect(page.locator("#status-pill")).toContainText("Ready");
+});
+
+/** Fails the test if the page raised an uncaught JavaScript error. */
+test.afterEach(async ({ page }) => {
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+/** Checks that the default journal displays a page once the editor is ready. */
+test("default preset renders a visible journal page", async ({ page }) => {
+  await expect(page.locator(".page-card svg").first()).toBeVisible();
+});
+
+const journal = `calendar: {year: 2027, start_date: "2027-01-01", end_date: "2027-01-31"}
+paper: {preset: slim-tall, page_mode: single}
+pages:
+  - name: Notes
+    page: {text: Hello}`;
+
+/**
+ * Replaces the document through the editor so its change handlers run.
+ *
+ * @param page The browser tab containing the workbench.
+ * @param yaml The complete journal configuration to enter.
+ */
+async function edit(page: Page, yaml: string) {
+  await page.locator(".cm-content").press("ControlOrMeta+a");
+  await page.keyboard.insertText(yaml);
+}
+
+/**
+ * Loads a one-page journal and waits for Notes to replace the preset.
+ *
+ * @param page The browser tab containing the workbench.
+ */
+async function showNotes(page: Page) {
+  await edit(page, journal);
+  await expect(page.locator(".page-sheet")).toHaveCount(1);
+  await expect(page.locator(".page-label")).toContainText("Notes");
+}
+
+/** Checks that editing the journal updates both the page list and paper size. */
+test("editing YAML replaces the preview with one page", async ({ page }) => {
+  await showNotes(page);
+  await expect(page.locator("#page-meta")).toContainText("94×188mm");
+});
+
+/** Checks that fixing an invalid alignment clears the error without a reload. */
+test("invalid alignment reports a config error and a corrected edit recovers", async ({ page }) => {
+  await edit(page, "pages: [{page: {text: Hello, x_align: 2}}]");
+  await expect(page.locator("#error-bar")).toContainText("x_align");
+  await showNotes(page);
+  await expect(page.locator("#error-bar")).toBeHidden();
+  await expect(page.locator("#status-pill")).toContainText("Ready");
+});
+
+/**
+ * Checks the downloaded PDF for the edited page count and text.
+ *
+ * This catches exports that still use the preset after the preview updates.
+ */
+test("full PDF contains the edited journal", async ({ page }) => {
+  await showNotes(page);
+  const pending = page.waitForEvent("download");
+  await page.locator("#dl-pdf").click();
+  const file = await (await pending).path();
+  expect(execFileSync("pdfinfo", [file], { encoding: "utf8" })).toMatch(/Pages:\s+1\b/);
+  expect(execFileSync("pdftotext", [file, "-"], { encoding: "utf8" })).toContain("Hello");
+});
+
+/**
+ * Checks that loose-leaf preview switches to a landscape A4 sheet.
+ *
+ * The SVG width-to-height ratio verifies the shape independently of zoom.
+ */
+test("loose-leaf preview imposes the journal on A4 sheets", async ({ page }) => {
+  await showNotes(page);
+  await page.locator("#print-mode").selectOption("loose-leaf");
+  await page.locator("#print-preview-imposed").check();
+  await expect(page.locator("#page-meta")).toHaveText(/A4 .*sides \(loose-leaf\)/);
+  await expect(page.locator(".page-sheet").first()).toBeVisible();
+  const ratio = await page.locator(".page-sheet").evaluate((svg: SVGSVGElement) => {
+    const { width, height } = svg.viewBox.baseVal;
+    return width / height;
+  });
+  expect(ratio).toBeCloseTo(297 / 210, 2);
+});
