@@ -296,6 +296,9 @@ const dlPdfStatus = document.getElementById("dl-pdf-status") as HTMLSpanElement;
 const dlSamplePdfBtn = document.getElementById("dl-sample-pdf") as HTMLButtonElement;
 const dlSamplePdfStatus = document.getElementById("dl-sample-pdf-status") as HTMLSpanElement;
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
+const aiGuideWrap = document.getElementById("ai-guide-wrap") as HTMLDivElement;
+const aiGuideToggleBtn = document.getElementById("ai-guide-toggle") as HTMLButtonElement;
+const aiGuideCloseBtn = document.getElementById("ai-guide-close") as HTMLButtonElement;
 const copyAiGuideBtn = document.getElementById("copy-ai-guide") as HTMLButtonElement;
 const copyAiGuideStatus = document.getElementById("copy-ai-guide-status") as HTMLSpanElement;
 const copyMcpUrlBtn = document.getElementById("copy-mcp-url") as HTMLButtonElement;
@@ -1242,12 +1245,33 @@ const downloadYaml = () => {
 dlYamlBtn.addEventListener("click", downloadYaml);
 downloadYamlIcon.addEventListener("click", downloadYaml);
 
+const setAiGuideOpen = (open: boolean): void => {
+  aiGuideWrap.classList.toggle("open", open);
+  aiGuideToggleBtn.setAttribute("aria-expanded", String(open));
+};
+
+aiGuideToggleBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setAiGuideOpen(!aiGuideWrap.classList.contains("open"));
+});
+
+aiGuideCloseBtn.addEventListener("click", () => setAiGuideOpen(false));
+
+document.addEventListener("click", (e) => {
+  if (!aiGuideWrap.classList.contains("open")) return;
+  if (!aiGuideWrap.contains(e.target as Node)) setAiGuideOpen(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && aiGuideWrap.classList.contains("open")) setAiGuideOpen(false);
+});
+
 copyAiGuideBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(aiGuideMd);
-    copyAiGuideStatus.textContent = "Copied ✓";
+    copyAiGuideStatus.textContent = "Copied AI Guide ✓";
     window.setTimeout(() => {
-      copyAiGuideStatus.textContent = "AI Guide ⎘";
+      copyAiGuideStatus.textContent = "Copy AI Guide ⎘";
     }, 1800);
   } catch {
     downloadBlob(new Blob([aiGuideMd], { type: "text/markdown;charset=utf-8" }), "AI_GUIDE.md");
@@ -1274,7 +1298,7 @@ copyMcpUrlBtn.addEventListener("click", async () => {
     await navigator.clipboard.writeText(MCP_ENDPOINT_URL);
     copyMcpUrlStatus.textContent = "Copied ✓";
     window.setTimeout(() => {
-      copyMcpUrlStatus.textContent = "Copy MCP ⎘";
+      copyMcpUrlStatus.textContent = "Copy MCP URL ⎘";
     }, 1800);
   } catch {
     errorBar.textContent = `Copy failed — MCP URL: ${MCP_ENDPOINT_URL}`;
