@@ -1,0 +1,79 @@
+# Grid Pattern Fit Showcase (v2 Parameterized Table Engine)
+# Demonstrates a deliberately non-divisible cell across:
+#   Columns: tile (default) | snap (whole units only) | center (symmetric slivers)
+#   Rows:    square (4mm)   | dot (4mm)               | lined (6mm custom spacing)
+
+vars:
+  fits: ["tile", "snap", "center"]
+  fit_labels: ["tile (default · raw clip)", "snap (whole units)", "center (symmetric)"]
+  patterns: ["square", "dot", "lined"]
+  pattern_labels: ["square · 4mm", "dot · 4mm", "lined · 6mm"]
+  spacings: [4, 4, 6]
+
+calendar:
+  year: 2027
+  week_start: monday
+
+paper:
+  preset: a5
+  page_mode: single
+
+grid:
+  style: square
+  spacing_mm: 4
+  pattern_fit: tile
+
+theme:
+  accent: "#B84A39"
+  saturday_accent: "#466982"
+  weekend_tint: "#F7F5F0"
+
+goodnotes:
+  hyperlinks: false
+  bookmarks: true
+
+pages:
+  - name: "Grid Pattern Fit Comparison"
+    page:
+      rows:
+        - use: std.page_header
+          with:
+            title: "Grid Pattern Fit Showcase"
+            right_text: "Non-divisible cells · honest spacing_mm"
+        - height: 6mm
+          margin:
+            top: 2mm
+          table:
+            rows: 1
+            columns: 3
+            cell:
+              margin:
+                x: 1.5mm
+              text: "{{ vars.fit_labels[c] }}"
+              x_align: 0.5
+              y_align: 0.5
+              font_size: 6.5
+              font_weight: bold
+              text_color: ink
+        - height: 1fr
+          margin:
+            top: 1mm
+          table:
+            rows: 3
+            columns: 3
+            cell:
+              margin: 1.5mm
+              table:
+                rows:
+                  - height: 4.5mm
+                    text: "{{ vars.pattern_labels[r] }}"
+                    x_align: 0
+                    y_align: 0.5
+                    font_size: 5.8
+                    font_weight: bold
+                    text_color: muted
+                  - height: 1fr
+                    pattern: "{{ vars.patterns[r] }}"
+                    pattern_fit: "{{ vars.fits[c] }}"
+                    spacing_mm: "{{ vars.spacings[r] }}"
+                    border: thin

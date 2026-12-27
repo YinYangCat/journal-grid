@@ -13,20 +13,10 @@ import {
   type ResolvedTable,
   type ResolvedTextItem,
 } from "../src/planner.js";
-import { type DeepPartial, type JournalConfig, resolveConfig } from "../src/schema.js";
+import { type RawJournalConfig, resolveConfig } from "../src/schema.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-/**
- * Compiles a journal with Typst and reads the resulting PDF metadata.
- *
- * For print layouts, also checks the physical sheet dimensions. Temporary
- * files are removed even if compilation or a size check fails.
- *
- * @param plan The journal pages and optional print layout to render.
- * @param tag The filename stem for the temporary plan and PDF.
- * @return The number of pages in the PDF, counting each printed side once.
- */
 function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string): number {
   const out = path.join(REPO_ROOT, "out");
   mkdirSync(out, { recursive: true });
@@ -60,8 +50,8 @@ function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string
       const size = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(info);
       assert.ok(size, info);
       const { sheet_width_mm, sheet_height_mm } = plan.imposition;
-      assert.ok(Math.abs(Number(size[1]) * 25.4 / 72 - sheet_width_mm) < 0.01, info);
-      assert.ok(Math.abs(Number(size[2]) * 25.4 / 72 - sheet_height_mm) < 0.01, info);
+      assert.ok(Math.abs((Number(size[1]) * 25.4) / 72 - sheet_width_mm) < 0.01, info);
+      assert.ok(Math.abs((Number(size[2]) * 25.4) / 72 - sheet_height_mm) < 0.01, info);
     }
     return Number(match[1]);
   } finally {
@@ -69,12 +59,6 @@ function compilePlanToPdf(plan: ReturnType<typeof buildJournalPlan>, tag: string
   }
 }
 
-/**
- * Finds the first table directly inside a cell.
- *
- * @param cell The resolved cell to search.
- * @return The first child table, or null if the cell has none.
- */
 function findFirstTable(cell: ResolvedCell): ResolvedTable | null {
   for (const ch of cell.children) {
     if (ch.kind === "table") return ch;
@@ -82,30 +66,49 @@ function findFirstTable(cell: ResolvedCell): ResolvedTable | null {
   return null;
 }
 
+function collectTexts(cell: ResolvedCell): ResolvedTextItem[] {
+  const out: ResolvedTextItem[] = [];
+  for (const ch of cell.children) {
+    if (ch.kind === "text") {
+      out.push(ch);
+    } else if (ch.kind === "table") {
+      for (const row of ch.cells) {
+        for (const sub of row) {
+          out.push(...collectTexts(sub));
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /**
- * Checks how a tracker cell combines inherited styles and local overrides.
- *
- * The first sleep entry has a custom background. The next entry should
- * still use the default background.
+ * Checks v2 top-down inheritance, repeat+let rows, and Ergogen column -> row single-cell overrides.
  */
-test("top-down inheritance and Ergogen column -> row single-cell overrides work cleanly", () => {
+test("top-down inheritance and Ergogen column -> row single-cell overrides work cleanly in v2", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     pages: [
       {
-        repeat: "monthly",
+        repeat: "{{ months_in_range() }}",
+        let: {
+          my: "{{ range_month_year(i) }}",
+          mm: "{{ range_month_num(i) }}",
+        },
         page: {
           table: {
-            rows: {
-              group_header: {
+            rows: [
+              {
+                id: "group_header",
                 height: "5mm",
                 x_align: 0.5,
                 y_align: 0.2,
                 font_size: 5.5,
-                text_style: "bold",
+                font_weight: "bold",
                 border: { bottom: "thick" },
               },
-              col_header: {
+              {
+                id: "col_header",
                 height: "17mm",
                 x_align: 0.5,
                 y_align: 0.9,
@@ -113,18 +116,25 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
                 rotate: -90,
                 border: { bottom: "thin" },
               },
-              days_of_month: {},
-            },
+              {
+                repeat: "{{ days_in_month(my, mm) }}",
+                let: {
+                  d: "{{ i + 1 }}",
+                  dow: "{{ weekday(my, mm, d) }}",
+                  dow_str: "{{ calendar.day_short[dow] }}",
+                },
+              },
+            ],
             text_color: "#222222",
             columns: {
               day: {
                 width: "11mm",
-                text: "{{day}} {{weekday}}",
+                text: "{{ d }} {{ dow_str }}",
                 font_size: 5.6,
-                text_style: "bold",
+                font_weight: "bold",
                 border: { left: "none" },
                 rows: {
-                  group_header: { border: { bottom: "none" } },
+                  group_header: { text: "", border: { bottom: "none" } },
                   col_header: { text: "DAY", rotate: 0, x_align: 0, text_color: "muted" },
                 },
               },
@@ -143,7 +153,7 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
                         x_align: 0.5,
                         y_align: 0.5,
                         text_color: "#B84A39",
-                        text_style: "bold",
+                        font_weight: "bold",
                       },
                     },
                   },
@@ -172,7 +182,7 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   const rootTbl = findFirstTable(plan.units[0]!.page!)!;
   const trackerTbl = findFirstTable(rootTbl.cells[0]![0]!)!;
 
-  // Row 0: group_header ("GOOD HABITS" auto-spans 2 cols with y_align: 0.2!)
+  // Row 0: group_header ("GOOD HABITS" auto-spans 2 cols with y_align: 0.2)
   assert.equal(trackerTbl.cells[0]![1]!.col_span, 2);
   const ghText = trackerTbl.cells[0]![1]!.children[0] as ResolvedTextItem;
   assert.equal(ghText.text, "GOOD HABITS");
@@ -180,11 +190,11 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal(trackerTbl.cells[0]![1]!.border.right.style, "solid");
   assert.equal(trackerTbl.cells[0]![1]!.border.right.weight_pt, 0.9);
 
-  // Row 1: col_header (Sleep horizontal rotate=0, Ran inherits rotate=-90 from col_header row)
+  // Row 1: col_header (Sleep horizontal rotate=0, Ran inherits rotate=-90)
   assert.equal((trackerTbl.cells[1]![1]!.children[0] as ResolvedTextItem).rotate, 0);
   assert.equal((trackerTbl.cells[1]![2]!.children[0] as ResolvedTextItem).rotate, -90);
 
-  // Row 2: Day 1 — day column auto-filled (with zero leaked margin!) + Ergogen override on sleep row "1"
+  // Row 2: Day 1 — day column filled + Ergogen override on sleep row "1"
   const day1Text = trackerTbl.cells[2]![0]!.children[0] as ResolvedTextItem;
   assert.equal(day1Text.text, "1 Fri");
   assert.equal(day1Text.margin.top, 0);
@@ -197,59 +207,39 @@ test("top-down inheritance and Ergogen column -> row single-cell overrides work 
   assert.equal(sleepText.font_weight, "bold");
   assert.equal(sleepText.font_style, "normal");
 
-  // Row 3: Day 2 (Saturday) — sleep keeps explicit column bg_color "#FAFAFA" over weekend shading
-  const sleepDay2 = trackerTbl.cells[3]![1]!;
-  assert.equal(sleepDay2.bg_color, "#FAFAFA");
+  // Row 3: Day 2 — sleep keeps explicit column bg_color "#FAFAFA"
+  assert.equal(trackerTbl.cells[3]![1]!.bg_color, "#FAFAFA");
 
-  // Compile in real Typst
   const pages = compilePlanToPdf(plan, "ergogen-override");
   assert.equal(pages, 1);
 });
 
 /**
- * Checks that text, margins, patterns and a floating calendar compile
- * together and produce two PDF pages per journal unit.
+ * Checks that std.mini_cal floating inside a patterned cell compiles cleanly.
  */
-test("multi-text cells, child-owned margin, and patterned cell with floating mini_calendar compile cleanly", () => {
+test("floating std.mini_cal inside patterned cell with placement overrides compiles cleanly", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
     pages: [
       {
-        repeat: "weekly",
+        repeat: "{{ weeks_in_month(2027, 1) }}",
+        let: {
+          w: "{{ i }}",
+          wrange: "{{ week_range_label(2027, 1, w) }}",
+        },
         left: {
           margin: { top: "6mm", bottom: "6mm", inner: "8mm", outer: "5mm" },
           rows: [
             {
-              height: "9mm",
-              border: { bottom: "thin" },
-              texts: [
-                { text: "W{{iso_week}}", x_align: 0, y_align: 1, font_size: 9, text_style: "bold" },
-                { text: "{{week_range}}", x_align: 1, y_align: 1, font_size: 6, text_color: "muted" },
-              ],
+              use: "std.page_header",
+              with: {
+                title: "W{{ iso_week(2027, 1, w) }}",
+                right_text: "{{ wrange }}",
+              },
             },
             {
               height: "1fr",
-              table: {
-                rows: "days_of_week",
-                columns: {
-                  date: {
-                    width: "11.5mm",
-                    border: { left: "none", right: "thin", bottom: "thin" },
-                    texts: [
-                      { text: "{{day}}", badge: true, x_align: 0, y_align: 0, font_size: 9.5, text_style: "bold" },
-                      { text: "{{weekday_upper}}", x_align: 0, y_align: 0.55, font_size: 5.5 },
-                    ],
-                  },
-                  notes: {
-                    width: "1fr",
-                    border: { left: "none", bottom: "thin" },
-                    children: [
-                      { table: { rows: [{ border: { bottom: "dotted" } }, {}] } },
-                      { text: "{{events}}", x_align: 1, y_align: 0, font_size: 5 },
-                    ],
-                  },
-                },
-              },
+              pattern: "lined",
             },
           ],
         },
@@ -258,37 +248,21 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
           border: "thin",
           children: [
             {
-              table: {
-                width: "32mm",
-                height: "24mm",
-                x_align: 1,
-                y_align: 0,
-                margin: "2mm",
-                bg_color: "#FFFFFF",
-                rows: [
-                  {
-                    height: "3.2mm",
-                    border: { bottom: "thin" },
-                    text: "{{month_short}} {{year}}",
-                    link_to: "month",
-                    x_align: 0,
-                    y_align: 0.5,
-                    font_size: 5.8,
-                    text_style: "bold",
-                  },
-                  { height: "2.5mm", table: { fill: "weekdays", chars: 2, font_size: 4.3 } },
-                  {
-                    height: "1fr",
-                    table: {
-                      fill: "month_matrix",
-                      day_cell: {
-                        highlight_week: true,
-                        texts: [{ text: "{{day}}", badge: true, x_align: 0.5, y_align: 0.5, font_size: 4.9 }],
-                      },
-                    },
-                  },
-                ],
+              use: "std.mini_cal",
+              with: {
+                year: 2027,
+                month: 1,
+                highlight_week: true,
+                week_year: 2027,
+                week_month: 1,
+                week_index: "{{ w }}",
               },
+              width: "32mm",
+              height: "24mm",
+              x_align: 1,
+              y_align: 0,
+              margin: "2mm",
+              bg_color: "#FFFFFF",
             },
           ],
         },
@@ -297,20 +271,19 @@ test("multi-text cells, child-owned margin, and patterned cell with floating min
   });
 
   const plan = buildJournalPlan(cfg);
-  const pages = compilePlanToPdf(plan, "floating-mini");
+  const pages = compilePlanToPdf(plan, "floating-mini-v2");
   assert.equal(pages, plan.units.length * 2);
 });
 
-/** Checks that the planner creates a table row for February 29 in 2028. */
-test("leap year 2028 includes 29 body rows in February days_of_month table", () => {
+/** Checks that leap year 2028 emits 29 rows in February via repeat: "{{ days_in_month(...) }}". */
+test("leap year 2028 includes 29 body rows in February repeat table", () => {
   const cfg = resolveConfig({
     calendar: { year: 2028, start_date: "2028-02-01", end_date: "2028-02-29" },
     pages: [
       {
-        repeat: "monthly",
         page: {
           table: {
-            rows: "days_of_month",
+            rows: [{ repeat: "{{ days_in_month(2028, 2) }}" }],
             columns: { Sleep: { width: 2 }, Read: {} },
           },
         },
@@ -320,15 +293,11 @@ test("leap year 2028 includes 29 body rows in February days_of_month table", () 
   const plan = buildJournalPlan(cfg);
   const rootTbl = findFirstTable(plan.units[0]!.page!)!;
   const tbl = findFirstTable(rootTbl.cells[0]![0]!)!;
-  // Pure rows: days_of_month emits exactly 29 rows in Feb 2028 (zero auto-generated headers!)
   assert.equal(tbl.cells.length, 29);
 });
 
 /**
- * Checks that overlapping calendar events compile into a multi-page PDF.
- *
- * The page count checks compilation only. Badge colors and slice counts
- * are outside this assertion.
+ * Checks that overlapping .ics events emit multi-slice badge_colors on std.month_matrix and compile in Typst.
  */
 test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and compile in Typst", () => {
   const icsA = [
@@ -354,10 +323,7 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
       year: 2027,
       start_date: "2027-01-01",
       end_date: "2027-01-31",
-      events: [
-        ...parseIcsEvents(icsA, "#FDE2D8"),
-        ...parseIcsEvents(icsB, "#DBEAFE"),
-      ],
+      events: [...parseIcsEvents(icsA, "#FDE2D8"), ...parseIcsEvents(icsB, "#DBEAFE")],
       calendars: [
         { name: "Holidays", bg_color: "#FDE2D8", text_color: "#262626" },
         { name: "Work", bg_color: "#DBEAFE", text_color: "#262626" },
@@ -366,67 +332,63 @@ test("parseIcsEvents + overlapping calendars emit multi-slice pie badges and com
     pages: [
       {
         name: "Overview",
+        anchor: "overview",
         page: {
           rows: [
-            { height: "1fr", table: { fill: "months", columns: 2 } },
-            { height: "5.5mm", border: { top: "thin" }, table: { fill: "calendar_legend" } },
+            {
+              height: "1fr",
+              use: "std.month_matrix",
+              with: { year: 2027, month: 1, show_events: true, cell_border: "thin" },
+            },
+            { height: "5.5mm", border: { top: "thin" }, use: "std.calendar_legend" },
           ],
         },
-      },
-      {
-        repeat: "monthly",
-        items: [
-          { page: { table: { fill: "month_matrix", slice: ":, :" } } },
-          {
-            repeat: "weekly",
-            page: {
-              table: {
-                rows: "days_of_week",
-                columns: {
-                  date: {
-                    width: "11.5mm",
-                    texts: [
-                      { text: "{{day}}", badge: true, x_align: 0, y_align: 0, font_size: 9.5, text_style: "bold" },
-                      { text: "{{weekday_upper}}", x_align: 0, y_align: 0.55, font_size: 5.5 },
-                    ],
-                  },
-                  notes: {
-                    width: "1fr",
-                    texts: [{ text: "{{events}}", x_align: 1, y_align: 0, font_size: 5 }],
-                  },
-                },
-              },
-            },
-          },
-        ],
       },
     ],
   });
 
   const plan = buildJournalPlan(cfg);
-  const pages = compilePlanToPdf(plan, "ics-overlap-universal");
-  assert.ok(pages >= 6);
+  const texts = collectTexts(plan.units[0]!.page!);
+  const jan1 = texts.find((t) => t.text === "1" && t.badge_slot);
+  assert.ok(jan1, "Expected Jan 1 badge text item");
+  assert.deepEqual(jan1.badge_colors, ["#FDE2D8", "#DBEAFE"]);
+  assert.ok(texts.some((t) => t.text.includes("New Year's Day · Team Kickoff")));
+  assert.ok(texts.some((t) => t.text === "Holidays" && t.dot_color === "#FDE2D8"));
+  assert.ok(texts.some((t) => t.text === "Work" && t.dot_color === "#DBEAFE"));
+
+  const pages = compilePlanToPdf(plan, "ics-overlap-v2");
+  assert.equal(pages, 1);
 });
 
 /**
- * Checks that the bundled weekly preset compiles in both page modes.
- *
- * In spread mode, each journal unit should occupy one PDF page.
+ * Checks that presets/weekly-slim.yaml parses, expands, and compiles cleanly in Typst (single & spread).
  */
-test("weekly-slim.yaml preset parses and compiles in Typst (single & spread)", () => {
+test("presets/weekly-slim.yaml parses and compiles in Typst (single & spread)", () => {
   const fullRaw = parseYaml(
     readFileSync(path.join(REPO_ROOT, "presets/weekly-slim.yaml"), "utf8"),
     { merge: true },
-  ) as DeepPartial<JournalConfig>;
-  // Test single & spread mode on 1-month slice of weekly-slim preset (offline, no network .ics fetch)
+  ) as RawJournalConfig;
+
   const singleCfg = resolveConfig({
     ...fullRaw,
     calendar: { ...fullRaw.calendar, start_date: "2027-01-01", end_date: "2027-01-31", ics: [] },
     paper: { ...fullRaw.paper, page_mode: "single" },
   });
   const singlePlan = buildJournalPlan(singleCfg);
-  const singlePages = compilePlanToPdf(singlePlan, "preset-single");
-  assert.ok(singlePages >= 14);
+  // Cover(1) + Overview(1) + Jan Tracker(spread=2) + Jan Cal(spread=2) + 5 Jan weeks(spread=10) = 16 pages
+  assert.equal(singlePlan.units.length, 9);
+  const singlePages = compilePlanToPdf(singlePlan, "weekly-slim-single");
+  assert.equal(singlePages, 16);
+
+  // Verify GoodNotes hyperlinks survive sanitization (e.g. Overview -> month-2027-01, Tracker -> overview & week)
+  const overviewTexts = collectTexts(singlePlan.units[1]!.page!);
+  assert.ok(
+    overviewTexts.some((t) => t.link_anchor === "month-2027-01"),
+    "Overview should link to month-2027-01",
+  );
+  const trackerTexts = collectTexts(singlePlan.units[2]!.left!);
+  assert.ok(trackerTexts.some((t) => t.link_anchor === "overview"));
+  assert.ok(trackerTexts.some((t) => t.link_anchor?.startsWith("week-")));
 
   const spreadCfg = resolveConfig({
     ...fullRaw,
@@ -434,11 +396,71 @@ test("weekly-slim.yaml preset parses and compiles in Typst (single & spread)", (
     paper: { ...fullRaw.paper, page_mode: "spread" },
   });
   const spreadPlan = buildJournalPlan(spreadCfg);
-  const spreadPages = compilePlanToPdf(spreadPlan, "preset-spread");
+  const spreadPages = compilePlanToPdf(spreadPlan, "weekly-slim-spread");
   assert.equal(spreadPages, spreadPlan.units.length);
 });
 
-/** Checks that a page with aligned squares and circles fits on one PDF page. */
+/**
+ * Checks that presets/hobonichi-5year.yaml builds all 372 units (Cover + 5 column-major yearly overviews
+ * + 366 daily 5-year spreads), handles Feb 29 leap-year validity, preserves GoodNotes hyperlinks,
+ * and compiles cleanly in Typst!
+ */
+test("presets/hobonichi-5year.yaml builds 372 units, handles Feb 29 & column-major overview, and compiles in Typst", () => {
+  const fullRaw = parseYaml(
+    readFileSync(path.join(REPO_ROOT, "presets/hobonichi-5year.yaml"), "utf8"),
+    { merge: true },
+  ) as RawJournalConfig;
+
+  const fullCfg = resolveConfig(fullRaw);
+  const fullPlan = buildJournalPlan(fullCfg);
+
+  // 1 Cover + 5 Yearly Overviews + 366 Daily Spreads = 372 units
+  assert.equal(fullPlan.units.length, 372);
+  assert.equal(fullPlan.units[0]!.anchor, "cover");
+  assert.equal(fullPlan.units[1]!.anchor, "year-2026");
+  assert.equal(fullPlan.units[5]!.anchor, "year-2030");
+  assert.equal(fullPlan.units[6]!.anchor, "day-01-01");
+
+  // Column-major 6x2 yearly overview: (r=0,c=0)=Jan, (r=1,c=0)=Feb, (r=0,c=1)=Jul
+  const ov2026Root = findFirstTable(fullPlan.units[1]!.page!)!;
+  const ov2026Stack = findFirstTable(ov2026Root.cells[0]![0]!)!;
+  const ovGrid = findFirstTable(ov2026Stack.cells[1]![0]!)!;
+  assert.equal(ovGrid.cells.length, 6);
+  assert.equal(ovGrid.cells[0]!.length, 2);
+  const r0c0Texts = collectTexts(ovGrid.cells[0]![0]!);
+  const r1c0Texts = collectTexts(ovGrid.cells[1]![0]!);
+  const r0c1Texts = collectTexts(ovGrid.cells[0]![1]!);
+  assert.equal(r0c0Texts[0]!.text, "Jan 2026");
+  assert.equal(r0c0Texts[0]!.link_anchor, "day-01-01");
+  assert.equal(r1c0Texts[0]!.text, "Feb 2026");
+  assert.equal(r1c0Texts[0]!.link_anchor, "day-02-01");
+  assert.equal(r0c1Texts[0]!.text, "Jul 2026");
+  assert.equal(r0c1Texts[0]!.link_anchor, "day-07-01");
+
+  // Feb 29 spread (index 6 + 59 = 65): 2028 is leap year (square), 2026/2027/2029/2030 are Non-leap year (blank)
+  const feb29 = fullPlan.units.find((u) => u.anchor === "day-02-29");
+  assert.ok(feb29, "Expected day-02-29 unit");
+  assert.equal(feb29.bookmark, "Feb 29");
+  const feb29LeftTexts = collectTexts(feb29.left!);
+  assert.equal(
+    feb29LeftTexts.filter((t) => t.text === "Non-leap year").length,
+    4,
+    "4 of 5 years (2026, 2027, 2029, 2030) should be marked Non-leap year",
+  );
+  assert.ok(
+    feb29LeftTexts.some((t) => t.text === "TUE"),
+    "2028-02-29 should render TUE",
+  );
+  // Header hyperlink back to year-2026
+  assert.ok(feb29LeftTexts.some((t) => t.link_anchor === "year-2026"));
+
+  // Compile the full 372-unit (738-page) 5-year journal in real Typst
+  const pdfPages = compilePlanToPdf(fullPlan, "hobonichi-5year-full");
+  // 1 Cover + 5 Overviews + 366 spreads × 2 pages = 738 PDF pages
+  assert.equal(pdfPages, 738);
+});
+
+/** Checks that square and circle shapes render inside cells with [0,1] alignment and compile in Typst. */
 test("square and circle shape objects render inside cells with [0,1] alignment and compile in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
@@ -476,14 +498,11 @@ test("square and circle shape objects render inside cells with [0,1] alignment a
   });
 
   const plan = buildJournalPlan(cfg);
-  const pages = compilePlanToPdf(plan, "shapes");
+  const pages = compilePlanToPdf(plan, "shapes-v2");
   assert.equal(pages, 1);
 });
 
-/**
- * Checks that Typst can combine custom borders with independent font
- * weight and style settings on one page.
- */
+/** Checks that Typst compiles custom borders with independent font_weight and font_style. */
 test("border style+weight+color and decoupled font_weight+font_style compile cleanly in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-01" },
@@ -524,92 +543,54 @@ test("border style+weight+color and decoupled font_weight+font_style compile cle
   });
 
   const plan = buildJournalPlan(cfg);
-  const pages = compilePlanToPdf(plan, "border-font-weight");
+  const pages = compilePlanToPdf(plan, "border-font-weight-v2");
   assert.equal(pages, 1);
 });
 
-/**
- * Checks that journal week numbers restart with the week containing January 1.
- *
- * January 3, 2028 starts the second journal week even though it is the
- * first Monday of the year.
- */
-test("week_num starts at 01 for Jan 1 and resets cleanly each calendar year in multi-year journals", () => {
+/** Checks that std.month_matrix slicing via row_start/row_end/col_start/col_end works cleanly. */
+test("std.month_matrix supports parameterized row/column slicing and compiles in Typst", () => {
   const cfg = resolveConfig({
-    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2028-01-10" },
+    calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     pages: [
       {
-        repeat: "weekly",
-        name: "W{{week_num}} (M{{week_of_month}})",
-        page: { text: "W{{week_num}}" },
+        left: {
+          use: "std.month_matrix",
+          with: { year: 2027, month: 1, col_start: 0, col_end: 5 },
+        },
+        right: {
+          use: "std.month_matrix",
+          with: { year: 2027, month: 1, row_start: 0, row_end: 3, col_start: 0, col_end: 7 },
+        },
       },
     ],
   });
   const plan = buildJournalPlan(cfg);
-  // First week of 2027 (Dec 28, 2026 - Jan 3, 2027) is W01, not W53!
-  assert.equal(plan.units[0]!.bookmark, "W01 (M1)");
-  assert.equal(plan.units[1]!.bookmark, "W02 (M2)");
-  // First week containing Jan 1, 2028 resets cleanly to W01!
-  const jan2028 = plan.units.find((u) => u.anchor === "w-2027-12-27" || u.anchor === "w-2028-01-03");
-  assert.ok(jan2028);
-  const w2028 = plan.units.find((u) => u.anchor === "w-2028-01-03");
-  assert.equal(w2028?.bookmark, "W02 (M1)");
-});
-
-/**
- * Checks that two views of the same YAML calendar keep their own slices.
- *
- * The left page shows six workweeks. The right shows three full weeks.
- */
-test("month_matrix supports NumPy 2D slicing (':, 0:4', ':, 0:5', [0, 3, 0, 7]) and reusable YAML anchors", () => {
-  const yamlSrc = `
-calendar:
-  year: 2027
-  start_date: "2027-01-01"
-  end_date: "2027-01-31"
-components:
-  base_cal: &base_cal
-    fill: month_matrix
-pages:
-  - repeat: monthly
-    left:
-      table:
-        <<: *base_cal
-        slice: ":, 0:5"
-    right:
-      table:
-        <<: *base_cal
-        slice: [0, 3, 0, 7]
-`;
-  const parsed = parseYaml(yamlSrc, { merge: true }) as DeepPartial<JournalConfig>;
-  const plan = buildJournalPlan(resolveConfig(parsed));
   const leftRoot = findFirstTable(plan.units[0]!.left!)!;
   const leftMat = findFirstTable(leftRoot.cells[0]![0]!)!;
-  assert.equal(leftMat.col_tracks.length, 5); // Mon..Fri work week
-  assert.equal(leftMat.row_tracks.length, 6); // Pure 6 week rows (no baked-in headers!)
+  assert.equal(leftMat.col_tracks.length, 5);
+  assert.equal(leftMat.row_tracks.length, 6);
 
   const rightRoot = findFirstTable(plan.units[0]!.right!)!;
   const rightMat = findFirstTable(rightRoot.cells[0]![0]!)!;
   assert.equal(rightMat.col_tracks.length, 7);
-  assert.equal(rightMat.row_tracks.length, 3); // 3 sliced week rows
+  assert.equal(rightMat.row_tracks.length, 3);
 
-  const pages = compilePlanToPdf(plan, "month-matrix-slice");
+  const pages = compilePlanToPdf(plan, "month-matrix-slice-v2");
   assert.equal(pages, 2);
 });
 
-/**
- * Checks the page pairs needed to fold four sheets into a 16-page booklet.
- *
- * Each sheet has two printable sides, so the PDF must contain eight pages.
- */
+/** Checks sewn signature imposition on A4 Portrait and Typst compilation. */
 test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portrait and compiles in Typst", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-31" },
     paper: { preset: "slim-tall", page_mode: "single" },
-    pages: Array.from({ length: 16 }, (_, i) => ({
-      name: `Page ${i + 1}`,
-      page: { text: `P${i + 1}`, x_align: 0.5, y_align: 0.5 },
-    })),
+    pages: [
+      {
+        repeat: 16,
+        name: "Page {{ i + 1 }}",
+        page: { text: "P{{ i + 1 }}", x_align: 0.5, y_align: 0.5 },
+      },
+    ],
   });
   const plan = buildJournalPlan(cfg);
   const imposed = imposeJournalPlan(plan, {
@@ -625,7 +606,7 @@ test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portra
   assert.equal(imp.orientation, "portrait");
   assert.equal(imp.duplex_flip, "long-edge");
   assert.equal(imp.signature_count, 1);
-  assert.equal(imp.sheets.length, 8); // 4 physical sheets × 2 sides
+  assert.equal(imp.sheets.length, 8);
 
   const pairs = imp.sheets.map((s) => s.slots.map((sl) => sl.page_num));
   assert.deepEqual(pairs, [
@@ -639,23 +620,16 @@ test("imposeJournalPlan produces exact 16-page sewn signature order on A4 Portra
     [8, 9],
   ]);
 
-  // Front is flush top-left (x=0, y=0); Back mirrors X to sheetW - folioW (22mm) for exact duplex registration!
   assert.equal(imp.sheets[0]!.slots[0]!.x_mm, 0);
   assert.equal(imp.sheets[0]!.slots[0]!.y_mm, 0);
   assert.equal(imp.sheets[1]!.slots[0]!.x_mm, 210 - 188);
   assert.equal(imp.sheets[1]!.slots[0]!.y_mm, 0);
 
-  const pdfPages = compilePlanToPdf(imposed, "impose-signatures-a4");
+  const pdfPages = compilePlanToPdf(imposed, "impose-signatures-a4-v2");
   assert.equal(pdfPages, 8);
 });
 
-/**
- * Checks that spreads start on facing pages and loose leaves line up
- * after duplex printing.
- *
- * Mirroring the back positions puts page 2 behind page 1 and page 4
- * behind page 3.
- */
+/** Checks spread facing-page alignment and loose-leaf duplex mirroring. */
 test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loose-leaf duplex mirroring", () => {
   const cfg = resolveConfig({
     calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
@@ -668,7 +642,6 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
   });
   const plan = buildJournalPlan(cfg);
 
-  // A5 booklet auto-selects A4 Landscape (297x210mm, short-edge flip) and inserts 1 blank before Spread 1
   const sig = imposeJournalPlan(plan, {
     mode: "signatures",
     sheet: "a4",
@@ -677,15 +650,13 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
   });
   assert.equal(sig.imposition!.orientation, "landscape");
   assert.equal(sig.imposition!.duplex_flip, "short-edge");
-  // Cover(1), Overview(2), Blank(0), Spread Left(4), Spread Right(5) -> 5 logical pages
   assert.equal(sig.imposition!.total_logical_pages, 5);
 
-  // Loose-leaf on slim-tall A4 mirrors back columns so front/back align when cut
   const slimPlan = buildJournalPlan(
     resolveConfig({
       calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
       paper: { preset: "slim-tall", page_mode: "single" },
-      pages: [1, 2, 3, 4].map((n) => ({ page: { text: `P${n}` } })),
+      pages: [{ repeat: 4, page: { text: "P{{ i + 1 }}" } }],
     }),
   );
   const loose = imposeJournalPlan(slimPlan, {
@@ -695,8 +666,6 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
     crop_marks: true,
   });
   assert.equal(loose.imposition!.sheets.length, 2);
-  // With gap=0, 3x 94mm pages (282mm) fit on A4 Landscape (297x210mm) = 6 pages per sheet!
-  // Front: [P1 at x=0, P3 at x=94]; Back (mirrored on 297mm): [P2 at x=297-94=203, P4 at x=297-188=109]
   const frontSlots = loose.imposition!.sheets[0]!.slots;
   const backSlots = loose.imposition!.sheets[1]!.slots;
   assert.equal(loose.imposition!.sheet_width_mm, 297);
@@ -705,10 +674,10 @@ test("imposeJournalPlan aligns spreads on even/odd facing pages and supports loo
   assert.equal(frontSlots[1]!.page_num, 3);
   assert.equal(frontSlots[1]!.x_mm, 94);
   assert.equal(backSlots[0]!.page_num, 2);
-  assert.equal(backSlots[0]!.x_mm, 297 - 94); // P2 aligns directly behind P1 when flipped!
+  assert.equal(backSlots[0]!.x_mm, 297 - 94);
   assert.equal(backSlots[1]!.page_num, 4);
-  assert.equal(backSlots[1]!.x_mm, 297 - 188); // P4 aligns directly behind P3 when flipped!
+  assert.equal(backSlots[1]!.x_mm, 297 - 188);
 
-  const pdfPages = compilePlanToPdf(loose, "impose-loose-a4");
+  const pdfPages = compilePlanToPdf(loose, "impose-loose-a4-v2");
   assert.equal(pdfPages, 2);
 });

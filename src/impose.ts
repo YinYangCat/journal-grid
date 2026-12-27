@@ -52,6 +52,7 @@ function blankPage(surface: string): ResolvedCell {
     row_span: 1,
     bg_color: surface,
     pattern: null,
+    pattern_fit: "tile",
     spacing_mm: 3.55,
     border: {
       top: { ...NO_BORDER_EDGE },

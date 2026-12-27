@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { parseIcsEvents } from "./ics.js";
 import { imposeJournalPlan, type PrintMode, type SheetSizeName } from "./impose.js";
 import { buildJournalPlan } from "./planner.js";
-import { type DeepPartial, type JournalConfig, resolveConfig } from "./schema.js";
+import { type RawJournalConfig, resolveConfig } from "./schema.js";
 
 interface CliArgs {
   configPath: string;
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   const rawText = readFileSync(absConfig, "utf8");
   const rawParsed = (
     /\.json$/i.test(absConfig) ? JSON.parse(rawText) : parseYaml(rawText, { merge: true })
-  ) as DeepPartial<JournalConfig>;
+  ) as RawJournalConfig;
   const config = resolveConfig(rawParsed);
 
   for (const src of config.calendar.ics) {
@@ -116,6 +116,11 @@ async function main(): Promise<void> {
     });
   }
   const rawPlan = buildJournalPlan(config);
+  if (rawPlan.warnings && rawPlan.warnings.length > 0) {
+    for (const w of rawPlan.warnings) {
+      console.warn(`[warn:${w.code}] ${w.message}`);
+    }
+  }
   const plan = imposeJournalPlan(rawPlan, {
     mode: args.printMode,
     sheet: args.sheet,

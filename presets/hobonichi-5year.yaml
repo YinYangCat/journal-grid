@@ -1,0 +1,237 @@
+# Hobonichi-Style 5-Year Journal (2026–2030 · A5 · v2 Parameterized Table Engine)
+# Cover + 5 column-major 6x2 yearly overviews + 366 daily 5-year spreads (Feb 29 handled via is_valid_date).
+
+vars:
+  start_year: 2026
+  years_count: 5
+
+calendar:
+  start_date: "2026-01-01"
+  end_date: "2030-12-31"
+  week_start: monday
+  month_names:
+    1: January
+    2: February
+    3: March
+    4: April
+    5: May
+    6: June
+    7: July
+    8: August
+    9: September
+    10: October
+    11: November
+    12: December
+  month_short:
+    1: Jan
+    2: Feb
+    3: Mar
+    4: Apr
+    5: May
+    6: Jun
+    7: Jul
+    8: Aug
+    9: Sep
+    10: Oct
+    11: Nov
+    12: Dec
+  day_short:
+    0: Sun
+    1: Mon
+    2: Tue
+    3: Wed
+    4: Thu
+    5: Fri
+    6: Sat
+  weekend_days: [0, 6]
+  ics: []
+
+paper:
+  preset: a5
+  page_mode: single
+
+grid:
+  style: square
+  spacing_mm: 3.7
+
+theme:
+  accent: "#B84A39"
+  saturday_accent: "#466982"
+  weekend_tint: "#F7F5F0"
+
+goodnotes:
+  hyperlinks: true
+  bookmarks: true
+
+components:
+  five_year_row:
+    params:
+      year: required
+      month: required
+      day: required
+    let:
+      valid: "{{ is_valid_date(params.year, params.month, params.day) }}"
+      dow: "{{ if(valid, weekday(params.year, params.month, params.day), -1) }}"
+      dow_label: "{{ if(valid, upper(calendar.day_short[dow]), '') }}"
+      day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
+    table:
+      rows: 1
+      columns:
+        year_col:
+          width: 14mm
+          bg_color: "{{ if(valid && is_weekend(dow), theme.weekend_tint, null) }}"
+          border:
+            right: thin
+            bottom: thin
+          texts:
+            - text: "{{ params.year }}"
+              x_align: 0
+              y_align: 0
+              margin:
+                top: 1.2mm
+                left: 0.8mm
+              font_size: 8.5
+              font_weight: bold
+              text_color: "{{ if(valid, day_color, theme.muted) }}"
+            - text: "{{ if(valid, dow_label, '—') }}"
+              x_align: 0
+              y_align: 0.32
+              margin:
+                left: 0.8mm
+              font_size: 5.5
+              text_color: "{{ if(valid, day_color, theme.muted) }}"
+        entry_col:
+          width: 1fr
+          pattern: "{{ if(valid, 'square', 'blank') }}"
+          bg_color: "{{ if(valid, null, theme.surface) }}"
+          border:
+            bottom: thin
+          texts:
+            - text: "{{ if(valid, events_text(params.year, params.month, params.day), 'Non-leap year') }}"
+              x_align: "{{ if(valid, 1, 0.5) }}"
+              y_align: "{{ if(valid, 0, 0.5) }}"
+              margin:
+                top: 0.8mm
+                right: 1mm
+              font_size: 5
+              text_color: muted
+
+  five_year_spread:
+    params:
+      start_year: required
+      years_count: 5
+      month: required
+      day: required
+    let:
+      month_name: "{{ calendar.month_names[params.month] }}"
+      month_short: "{{ calendar.month_short[params.month] }}"
+      date_title: "{{ month_name }} {{ params.day }}"
+      end_year: "{{ params.start_year + params.years_count - 1 }}"
+      date_anchor: "{{ 'day-' + pad2(params.month) + '-' + pad2(params.day) }}"
+      overview_anchor: "{{ 'year-' + params.start_year }}"
+    name: "{{ month_short }} {{ pad2(params.day) }}"
+    anchor: "{{ date_anchor }}"
+    left:
+      rows:
+        - use: std.page_header
+          with:
+            title: "{{ date_title }}"
+            right_text: "{{ params.start_year }}–{{ end_year }}"
+            right_link: "{{ overview_anchor }}"
+        - height: 1fr
+          margin:
+            top: 2mm
+          table:
+            rows:
+              - repeat: "{{ params.years_count }}"
+                let:
+                  entry_year: "{{ params.start_year + i }}"
+                use: five_year_row
+                with:
+                  year: "{{ entry_year }}"
+                  month: "{{ params.month }}"
+                  day: "{{ params.day }}"
+    right:
+      rows:
+        - use: std.page_header
+          with:
+            title: "{{ date_title }} · Notes"
+            right_text: "Overview"
+            right_link: "{{ overview_anchor }}"
+        - height: 1fr
+          margin:
+            top: 2mm
+          pattern: square
+          border: thin
+
+pages:
+  - name: Cover
+    anchor: cover
+    page:
+      texts:
+        - text: "{{ vars.start_year }}–{{ vars.start_year + vars.years_count - 1 }}"
+          x_align: 0
+          y_align: 0.30
+          font_size: 32
+          font_weight: bold
+          text_color: accent
+        - text: "5-Year Journal"
+          x_align: 0
+          y_align: 0.43
+          font_size: 16
+          font_weight: bold
+          text_color: ink
+        - text: "A5 · Hobonichi-Style Daily Chronicle"
+          x_align: 0
+          y_align: 0.49
+          font_size: 8
+          text_color: muted
+
+  - repeat: "{{ vars.years_count }}"
+    let:
+      yr: "{{ vars.start_year + i }}"
+    name: "{{ yr }} Overview"
+    anchor: "{{ 'year-' + yr }}"
+    page:
+      rows:
+        - use: std.page_header
+          with:
+            title: "{{ yr }} Yearly Overview"
+            right_text: "{{ vars.start_year }}–{{ vars.start_year + vars.years_count - 1 }}"
+            right_link: cover
+        - height: 1fr
+          margin:
+            top: 3mm
+          table:
+            rows: 6
+            columns: 2
+            cell:
+              let:
+                m: "{{ c * 6 + r + 1 }}"
+              border:
+                right: "{{ if(c == 0, 'thin', 'none') }}"
+              margin:
+                top: "{{ if(r == 0, 0, '1.5mm') }}"
+                bottom: "{{ if(r == 5, 0, '1.5mm') }}"
+                left: "{{ if(c == 0, 0, '2mm') }}"
+                right: "{{ if(c == 1, 0, '2mm') }}"
+              use: std.mini_cal
+              with:
+                year: "{{ yr }}"
+                month: "{{ m }}"
+                link_to: "{{ 'day-' + pad2(m) + '-01' }}"
+        - height: 5.5mm
+          border:
+            top: thin
+          use: std.calendar_legend
+
+  - repeat: 366
+    let:
+      m: "{{ cal_day_month(i) }}"
+      d: "{{ cal_day_of_month(i) }}"
+    use: five_year_spread
+    with:
+      start_year: "{{ vars.start_year }}"
+      years_count: "{{ vars.years_count }}"
+      month: "{{ m }}"
+      day: "{{ d }}"
