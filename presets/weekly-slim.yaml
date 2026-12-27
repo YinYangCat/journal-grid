@@ -57,7 +57,7 @@ paper:
 grid:
   style: square           # square | dot | lined | blank
   spacing_mm: 3.55
-  pattern_fit: snap       # tile | snap | center
+  pattern_fit: center     # tile | snap | center
 
 theme:
   accent: "#B84A39"          # Sunday + accent color
@@ -216,7 +216,7 @@ components:
                 let:
                   d: "{{ i + 1 }}"
                   dow: "{{ weekday(params.year, params.month, d) }}"
-                  dow_str: "{{ slice(calendar.day_short[dow], 0, 2) }}"
+                  dow_str: "{{ slice(calendar.day_short[dow], 0, 3) }}"
                   day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
                 y_align: 0.5
                 bg_color: "{{ if(is_weekend(dow), theme.weekend_tint, null) }}"
