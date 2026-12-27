@@ -1,6 +1,6 @@
 # JournalGrid Remote MCP Worker
 
-Stateless Cloudflare Worker serving:
+Stateless Cloudflare Worker (managed with Cloudflare's official `cf` CLI) serving:
 - **Streamable HTTP MCP (`POST /mcp`)** — `get_guide`, `get_preset`, `validate_and_preview`, `get_config`
 - **Config REST API (`GET /api/configs/:id`, `POST /api/configs`)** — used by the GitHub Pages workbench for `?id=<shortId>` loading and `Share ID`
 
@@ -13,22 +13,17 @@ Stateless Cloudflare Worker serving:
 npm --prefix worker install
 npm --prefix worker run dev
 ```
-Runs at `http://127.0.0.1:8787` with local simulated KV (no Cloudflare account required).
+Runs locally with simulated KV (no Cloudflare account required).
 
 ## Deploy to Cloudflare (First Time)
 1. Log in to your free Cloudflare account:
    ```bash
-   npx --prefix worker wrangler login
+   npx --prefix worker cf auth login
    ```
-2. Create the KV namespace:
-   ```bash
-   npx --prefix worker wrangler kv namespace create CONFIGS
-   ```
-3. Paste the printed `id` into `worker/wrangler.toml` under `[[kv_namespaces]]`.
-4. Deploy:
+2. Deploy (auto-provisions the `CONFIGS` KV namespace):
    ```bash
    npm --prefix worker run deploy
    ```
-5. Copy your `https://journal-grid-mcp.<subdomain>.workers.dev` URL:
+3. Copy your `https://journal-grid-mcp.<subdomain>.workers.dev` URL:
    - Use `https://journal-grid-mcp.<subdomain>.workers.dev/mcp` as the Custom Remote MCP Connector URL in Claude.ai or ChatGPT.
    - Set `VITE_MCP_API_URL=https://journal-grid-mcp.<subdomain>.workers.dev` when building the GitHub Pages workbench (or in `.github/workflows/ci-deploy.yml`).

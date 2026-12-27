@@ -1,5 +1,5 @@
-import aiGuideMd from "../docs/AI_GUIDE.md";
-import weeklySlimYaml from "../presets/weekly-slim.yaml";
+import aiGuideMd from "../docs/AI_GUIDE.md?raw";
+import weeklySlimYaml from "../presets/weekly-slim.yaml?raw";
 import {
   type ConfigStore,
   handleMcpRequest,
