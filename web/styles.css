@@ -209,7 +209,7 @@ body.is-resizing .pane {
   display: flex;
 }
 
-.btn-ai {
+.btn.btn-ai {
   background: #eab308;
   border-color: #eab308;
   color: #111827;
@@ -217,7 +217,7 @@ body.is-resizing .pane {
   white-space: nowrap;
 }
 
-.btn-ai:hover {
+.btn.btn-ai:hover {
   background: #facc15;
   border-color: #facc15;
   filter: none;
@@ -292,7 +292,7 @@ body.is-resizing .pane {
   white-space: nowrap;
 }
 
-.btn-mcp-copy {
+.btn.btn-mcp-copy {
   padding: 3px 8px;
   font-size: 11px;
   background: #eab308;
@@ -302,7 +302,7 @@ body.is-resizing .pane {
   white-space: nowrap;
 }
 
-.btn-mcp-copy:hover {
+.btn.btn-mcp-copy:hover {
   background: #facc15;
   border-color: #facc15;
   filter: none;
