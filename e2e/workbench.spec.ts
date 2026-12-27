@@ -125,3 +125,21 @@ test("a page wider than the preview is not cut off on the left", async ({ page }
   expect(gap.overflow).toBeGreaterThan(0);
   expect(gap.left).toBeGreaterThanOrEqual(0);
 });
+
+/** Checks that a shared link is named in the preset menu and that Reset restores it. */
+test("shared design is selected in the preset menu and restored by Reset", async ({ page }) => {
+  await page.route("**/api/configs/abcd2345", route =>
+    route.fulfill({
+      body: journal,
+      contentType: "text/yaml",
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await page.goto("/?id=abcd2345");
+  await expect(page.locator(".page-label")).toContainText("Notes");
+  await expect(page.locator("#preset-select option:checked")).toHaveText("Shared design (abcd2345)");
+  await edit(page, journal.replace("name: Notes", "name: Edited"));
+  await expect(page.locator(".page-label")).toContainText("Edited");
+  await page.locator("#reset-btn").click();
+  await expect(page.locator(".page-label")).toContainText("Notes");
+});
