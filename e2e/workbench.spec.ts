@@ -93,3 +93,19 @@ test("loose-leaf preview imposes the journal on A4 sheets", async ({ page }) => 
   });
   expect(ratio).toBeCloseTo(297 / 210, 2);
 });
+
+/** Checks that the sheet label prints in the trim strip and never on top of a page. */
+test("sheet label is printed only when there is a trim strip for it", async ({ page }) => {
+  const sheetText = async (preset: string) => {
+    await edit(page, journal.replace("slim-tall", preset));
+    await expect(page.locator(".page-label")).toContainText("Notes");
+    const pending = page.waitForEvent("download");
+    await page.locator("#dl-pdf").click();
+    const file = await (await pending).path();
+    return execFileSync("pdftotext", [file, "-"], { encoding: "utf8" });
+  };
+  await showNotes(page);
+  await page.locator("#print-mode").selectOption("loose-leaf");
+  expect(await sheetText("slim-tall")).toContain("Sheet 1/1 Front");
+  expect(await sheetText("a5")).not.toContain("Sheet 1/1 Front");
+});
