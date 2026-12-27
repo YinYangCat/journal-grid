@@ -298,6 +298,9 @@ const dlSamplePdfStatus = document.getElementById("dl-sample-pdf-status") as HTM
 const dlYamlBtn = document.getElementById("dl-yaml") as HTMLButtonElement;
 const copyAiGuideBtn = document.getElementById("copy-ai-guide") as HTMLButtonElement;
 const copyAiGuideStatus = document.getElementById("copy-ai-guide-status") as HTMLSpanElement;
+const copyMcpUrlBtn = document.getElementById("copy-mcp-url") as HTMLButtonElement;
+const copyMcpUrlStatus = document.getElementById("copy-mcp-url-status") as HTMLSpanElement;
+const mcpEndpointCode = document.getElementById("mcp-endpoint-code") as HTMLElement;
 const printModeSelect = document.getElementById("print-mode") as HTMLSelectElement;
 const printOptsEl = document.getElementById("print-opts") as HTMLDivElement;
 const printSheetSelect = document.getElementById("print-sheet") as HTMLSelectElement;
@@ -1262,6 +1265,22 @@ const MCP_API_BASE = (() => {
   if (import.meta.env.DEV) return "http://127.0.0.1:8787";
   return DEFAULT_PROD_MCP_API_URL;
 })();
+
+const MCP_ENDPOINT_URL = `${MCP_API_BASE || DEFAULT_PROD_MCP_API_URL}/mcp`;
+mcpEndpointCode.textContent = MCP_ENDPOINT_URL;
+
+copyMcpUrlBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(MCP_ENDPOINT_URL);
+    copyMcpUrlStatus.textContent = "Copied ✓";
+    window.setTimeout(() => {
+      copyMcpUrlStatus.textContent = "Copy MCP ⎘";
+    }, 1800);
+  } catch {
+    errorBar.textContent = `Copy failed — MCP URL: ${MCP_ENDPOINT_URL}`;
+    errorBar.classList.remove("hidden");
+  }
+});
 
 async function loadSharedConfigFromUrl(): Promise<boolean> {
   const id = new URLSearchParams(window.location.search).get("id")?.trim().toLowerCase();

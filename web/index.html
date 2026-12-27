@@ -44,11 +44,22 @@
               <span id="copy-ai-guide-status">AI Guide ⎘</span>
             </button>
             <div class="ai-guide-tooltip" role="tooltip">
-              <strong>New to JournalGrid's Universal Tabular YAML?</strong>
+              <strong>Build Journals with AI (Zero Copy-Paste via MCP)</strong>
               <p>
-                This uses a brand-new Cell/Table config schema that AI models don't know yet.
-                Click to copy <b>AI_GUIDE.md</b>, paste it into ChatGPT, Claude, or Gemini,
-                and describe your ideal journal so your AI can write valid YAML for you.
+                <b>Claude.ai, ChatGPT &amp; Coding Agents:</b> Add our Remote MCP server
+                (Claude: <b>Settings → Connectors → Add custom connector</b>; ChatGPT:
+                <b>Apps/Plugins → Add custom MCP server</b>; or paste the URL to your coding agent to set it up).
+                Your AI will validate YAML automatically and return a 1-click preview link.
+              </p>
+              <div class="ai-mcp-row">
+                <code id="mcp-endpoint-code" class="ai-mcp-url">https://journal-grid-mcp.khemi.workers.dev/mcp</code>
+                <button id="copy-mcp-url" class="btn btn-mcp-copy" type="button">
+                  <span id="copy-mcp-url-status">Copy MCP ⎘</span>
+                </button>
+              </div>
+              <p>
+                <b>Other AI chats (Gemini, free tiers, etc.):</b> Click <b>AI Guide ⎘</b> below to
+                copy the full <b>AI_GUIDE.md</b> spec and paste it directly into your chat.
               </p>
             </div>
           </div>
