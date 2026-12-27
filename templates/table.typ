@@ -419,8 +419,11 @@
             place(top + left, dx: fx, dy: cy + ch + 1.5mm, line(start: (0pt, 0pt), end: (0pt, 5mm), stroke: fold-st))
           }
         }
-        // Subtle outside-trim sheet label (placed just below the cut line so it gets trimmed off!)
-        if sheet.sheet_label != "" {
+        // Subtle sheet label, drawn only when the bottom trim strip is tall enough to hold it.
+        let trim-h = if sheet.crop_box != none {
+          sh - (sheet.crop_box.y_mm + sheet.crop_box.height_mm) * 1mm
+        } else { 0mm }
+        if sheet.sheet_label != "" and trim-h >= 7mm {
           place(
             bottom + center,
             dy: -4mm,

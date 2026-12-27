@@ -94,6 +94,56 @@ test("loose-leaf preview imposes the journal on A4 sheets", async ({ page }) => 
   expect(ratio).toBeCloseTo(297 / 210, 2);
 });
 
+/** Checks that the sheet label prints in the trim strip and never on top of a page. */
+test("sheet label is printed only when there is a trim strip for it", async ({ page }) => {
+  const sheetText = async (preset: string) => {
+    await edit(page, journal.replace("slim-tall", preset));
+    await expect(page.locator(".page-label")).toContainText("Notes");
+    const pending = page.waitForEvent("download");
+    await page.locator("#dl-pdf").click();
+    const file = await (await pending).path();
+    return execFileSync("pdftotext", [file, "-"], { encoding: "utf8" });
+  };
+  await showNotes(page);
+  await page.locator("#print-mode").selectOption("loose-leaf");
+  expect(await sheetText("slim-tall")).toContain("Sheet 1/1 Front");
+  expect(await sheetText("a5")).not.toContain("Sheet 1/1 Front");
+});
+
+/** Checks that the left edge of a page wider than the preview can be scrolled into view. */
+test("a page wider than the preview is not cut off on the left", async ({ page }) => {
+  await showNotes(page);
+  for (let i = 0; i < 12; i++) await page.locator("#zoom-in").click();
+  const gap = await page.locator("#preview-stage").evaluate(stage => {
+    stage.scrollLeft = 0;
+    const sheet = stage.querySelector(".page-sheet")!;
+    return {
+      overflow: stage.scrollWidth - stage.clientWidth,
+      left: sheet.getBoundingClientRect().left - stage.getBoundingClientRect().left,
+    };
+  });
+  expect(gap.overflow).toBeGreaterThan(0);
+  expect(gap.left).toBeGreaterThanOrEqual(0);
+});
+
+/** Checks that a shared link is named in the preset menu and that Reset restores it. */
+test("shared design is selected in the preset menu and restored by Reset", async ({ page }) => {
+  await page.route("**/api/configs/abcd2345", route =>
+    route.fulfill({
+      body: journal,
+      contentType: "text/yaml",
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await page.goto("/?id=abcd2345");
+  await expect(page.locator(".page-label")).toContainText("Notes");
+  await expect(page.locator("#preset-select option:checked")).toHaveText("Shared design (abcd2345)");
+  await edit(page, journal.replace("name: Notes", "name: Edited"));
+  await expect(page.locator(".page-label")).toContainText("Edited");
+  await page.locator("#reset-btn").click();
+  await expect(page.locator(".page-label")).toContainText("Notes");
+});
+
 /**
  * Checks that a CORS/network-blocked YAML .ics link surfaces an explicit error
  * and resolves cleanly when the user uploads the .ics file directly on that pill.

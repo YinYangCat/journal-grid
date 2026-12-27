@@ -1417,6 +1417,10 @@ async function loadSharedConfigFromUrl(): Promise<boolean> {
       changes: { from: 0, to: editor.state.doc.length, insert: yamlText },
     });
     localStorage.setItem(STORAGE_KEY, yamlText);
+    // List the shared config as a preset so the dropdown is accurate and Reset returns to it.
+    PRESETS.shared = yamlText;
+    presetSelect.prepend(new Option(`Shared design (${id})`, "shared"));
+    presetSelect.value = "shared";
     errorBar.classList.add("hidden");
     triggerPreview();
     return true;

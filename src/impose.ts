@@ -66,13 +66,12 @@ function blankPage(surface: string): ResolvedCell {
 
 /**
  * Flattens JournalPlan units into sequential 1-indexed physical pages.
- * In `signatures` mode, ensures every facing 2-page spread (`left` + `right`)
+ * Ensures every facing 2-page spread (`left` + `right`)
  * starts on an EVEN page number (left = even, right = odd) by inserting a clean
  * blank page before any spread that would otherwise fall on an odd page.
  */
 export function flattenLogicalPages(
   plan: JournalPlan,
-  alignSpreadsForBook: boolean,
 ): Array<{ pageNum: number; cell: ResolvedCell }> {
   const surface = plan.theme.surface;
   const pages: Array<{ pageNum: number; cell: ResolvedCell }> = [];
@@ -83,7 +82,7 @@ export function flattenLogicalPages(
     } else {
       // In a physical book, facing spreads must start on an EVEN page (2-3, 4-5, 6-7...).
       // If `pages.length` is even right now, the next page is odd (1, 3, 5...) -> insert 1 blank page first.
-      if (alignSpreadsForBook && pages.length % 2 === 0) {
+      if (pages.length % 2 === 0) {
         pages.push({ pageNum: 0, cell: blankPage(surface) });
       }
       pages.push({ pageNum: pages.length + 1, cell: unit.left ?? blankPage(surface) });
@@ -135,7 +134,7 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
   const surface = plan.theme.surface;
 
   if (opts.mode === "signatures") {
-    const pages = flattenLogicalPages(plan, true);
+    const pages = flattenLogicalPages(plan);
     const folioW = pw * 2;
     const folioH = ph;
     const sheetSpec = chooseSheetOrientation(folioW, folioH, opts.sheet);
@@ -224,7 +223,7 @@ export function imposeJournalPlan(plan: JournalPlan, opts: PrintOptions): Journa
   }
 
   // Mode: "loose-leaf" — top-left aligned N-up packing (zero wasted top/left trim; duplex back mirrors X)
-  const pages = flattenLogicalPages(plan, false);
+  const pages = flattenLogicalPages(plan);
   const base = SHEET_DIMS_MM[opts.sheet];
   const gapMm = 0;
 

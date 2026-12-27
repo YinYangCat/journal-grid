@@ -427,7 +427,7 @@ body.is-resizing .pane {
   overflow: auto;
   padding: 24px;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   align-items: flex-start;
 }
 
