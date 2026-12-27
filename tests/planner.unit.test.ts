@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseIcsEvents } from "../src/ics.js";
+import { imposeJournalPlan } from "../src/impose.js";
 import {
   addDays,
   buildJournalPlan,
@@ -232,4 +233,31 @@ test("a partial date range is rejected", () => {
 test("the end date cannot precede the start date", () => {
   const calendar = { start_date: "2027-01-02", end_date: "2027-01-01" };
   assert.throws(() => resolveConfig({ calendar }), /must be on or after/);
+});
+
+/** Checks that a loose-leaf spread faces across two leaves instead of sharing one leaf's front and back. */
+test("loose-leaf printing pads an even number of single pages so spreads face each other", () => {
+  const plan = buildJournalPlan(
+    resolveConfig({
+      calendar: { year: 2027, start_date: "2027-01-01", end_date: "2027-01-07" },
+      paper: { preset: "a5" },
+      pages: [
+        { page: { text: "Cover" } },
+        { page: { text: "Overview" } },
+        { left: { text: "Left" }, right: { text: "Right" } },
+      ],
+    }),
+  );
+  const { sheets } = imposeJournalPlan(plan, {
+    mode: "loose-leaf",
+    sheet: "a4",
+    sheets_per_signature: 4,
+    crop_marks: true,
+  }).imposition!;
+
+  // Front: Cover, blank pad. Back: Overview, Left (p.4). Next sheet front: Right (p.5).
+  assert.deepEqual(
+    sheets.map((s) => s.slots.map((slot) => slot.page_num)),
+    [[1, 0], [2, 4], [5]],
+  );
 });
