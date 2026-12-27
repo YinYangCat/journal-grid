@@ -41,11 +41,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run unit & Typst PDF tests
+      - name: Run unit and Typst PDF tests
         run: npm test
 
-      - name: Build static web workbench
-        run: npm run web:build
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Build and test static web workbench
+        run: npm run test:e2e
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
