@@ -116,6 +116,11 @@ async function main(): Promise<void> {
     });
   }
   const rawPlan = buildJournalPlan(config);
+  if (rawPlan.warnings && rawPlan.warnings.length > 0) {
+    for (const w of rawPlan.warnings) {
+      console.warn(`[warn:${w.code}] ${w.message}`);
+    }
+  }
   const plan = imposeJournalPlan(rawPlan, {
     mode: args.printMode,
     sheet: args.sheet,

@@ -17,6 +17,7 @@ import {
   type MarginValue,
   type PageEntryConfig,
   type PaperConfig,
+  type PatternFit,
   type ResolvedBorder,
   type ResolvedBorderEdge,
   type ResolvedMargin,
@@ -34,6 +35,7 @@ import {
   NO_BORDER_EDGE,
   THIN_BORDER_EDGE,
   VALID_GRID_STYLES,
+  VALID_PATTERN_FITS,
   parseDim,
   parseLengthMm,
   parseTrack,
@@ -105,6 +107,7 @@ export interface ResolvedCell {
   row_span: number;
   bg_color: string | null;
   pattern: GridStyle | null;
+  pattern_fit: PatternFit;
   spacing_mm: number;
   border: ResolvedBorder;
   children: Array<ResolvedTextItem | ResolvedShapeItem | ResolvedTable>;
@@ -120,6 +123,18 @@ export interface PlannedUnit {
   right?: ResolvedCell;
 }
 
+export interface PlanWarning {
+  code: "grid_remainder";
+  unit_anchor: string;
+  pattern: GridStyle;
+  spacing_mm: number;
+  cell_width_mm: number;
+  cell_height_mm: number;
+  rem_x_mm: number;
+  rem_y_mm: number;
+  message: string;
+}
+
 export interface JournalPlan {
   meta: {
     year: number;
@@ -133,6 +148,7 @@ export interface JournalPlan {
   theme: ThemeConfig;
   goodnotes: JournalConfig["goodnotes"];
   units: PlannedUnit[];
+  warnings?: PlanWarning[];
   imposition?: ImpositionPlan;
 }
 
@@ -147,6 +163,7 @@ interface StyleCtx {
   rotate: number;
   bg_color: string | null;
   pattern: GridStyle | null;
+  pattern_fit: PatternFit;
   spacing_mm: number;
 }
 
@@ -337,6 +354,21 @@ function evalOptPattern(
   return s;
 }
 
+function evalOptPatternFit(
+  raw: PatternFit | string | undefined,
+  env: ExprEnv,
+  fieldPath: string,
+): PatternFit | undefined {
+  if (raw === undefined) return undefined;
+  const v = evalVal(raw, env);
+  if (v === null || v === "") return undefined;
+  const s = String(v) as PatternFit;
+  if (!VALID_PATTERN_FITS.has(s)) {
+    throw new Error(`${fieldPath} ("${s}") must be tile, snap, or center.`);
+  }
+  return s;
+}
+
 function evalOptFontWeight(
   raw: FontWeight | string | undefined,
   env: ExprEnv,
@@ -513,6 +545,7 @@ function defaultStyle(config: JournalConfig): StyleCtx {
     rotate: 0,
     bg_color: null,
     pattern: null,
+    pattern_fit: config.grid.pattern_fit,
     spacing_mm: config.grid.spacing_mm,
   };
 }
@@ -530,6 +563,7 @@ function mergeStyle(
     rotate: number;
     bg_color: string | null;
     pattern: GridStyle | null;
+    pattern_fit: PatternFit;
     spacing_mm: number;
   }>,
 ): StyleCtx {
@@ -544,6 +578,7 @@ function mergeStyle(
     rotate: patch.rotate ?? base.rotate,
     bg_color: patch.bg_color !== undefined ? patch.bg_color : base.bg_color,
     pattern: patch.pattern !== undefined ? patch.pattern : base.pattern,
+    pattern_fit: patch.pattern_fit ?? base.pattern_fit,
     spacing_mm: patch.spacing_mm ?? base.spacing_mm,
   };
 }
@@ -554,6 +589,7 @@ function emptyCell(overrides: Partial<ResolvedCell> = {}): ResolvedCell {
     row_span: overrides.row_span ?? 1,
     bg_color: overrides.bg_color ?? null,
     pattern: overrides.pattern ?? null,
+    pattern_fit: overrides.pattern_fit ?? "tile",
     spacing_mm: overrides.spacing_mm ?? 3.55,
     border: overrides.border ?? { ...NO_BORDER },
     children: overrides.children ?? [],
@@ -824,6 +860,9 @@ function buildCellFromConfig(
     if (cfg.pattern !== undefined) {
       cell.pattern = evalOptPattern(cfg.pattern, cellEnv, "use.pattern") ?? null;
     }
+    if (cfg.pattern_fit !== undefined) {
+      cell.pattern_fit = evalOptPatternFit(cfg.pattern_fit, cellEnv, "use.pattern_fit") ?? cell.pattern_fit;
+    }
     if (cfg.margin !== undefined) {
       const m = evalOptMargin(cfg.margin, cellEnv, side, "use.margin")!;
       if (cell.children.length === 1 && cell.children[0]!.kind === "table" && isZeroMargin(cell.children[0]!.margin)) {
@@ -856,6 +895,7 @@ function buildCellFromConfig(
     rotate: evalOptNumber(cfg.rotate, cellEnv, "cell.rotate"),
     bg_color: evalOptBgColor(cfg.bg_color, cellEnv, th, "cell.bg_color"),
     pattern: evalOptPattern(cfg.pattern, cellEnv, "cell.pattern"),
+    pattern_fit: evalOptPatternFit(cfg.pattern_fit, cellEnv, "cell.pattern_fit"),
     spacing_mm: evalOptNumber(cfg.spacing_mm, cellEnv, "cell.spacing_mm"),
   });
 
@@ -925,6 +965,7 @@ function buildCellFromConfig(
     row_span: 1,
     bg_color: style.bg_color,
     pattern: style.pattern,
+    pattern_fit: style.pattern_fit,
     spacing_mm: style.spacing_mm,
     border,
     children,
@@ -1095,6 +1136,7 @@ function resolveColChainStyle(
       rotate: evalOptNumber(cfg.rotate, env, "column.rotate"),
       bg_color: evalOptBgColor(cfg.bg_color, env, th, "column.bg_color"),
       pattern: evalOptPattern(cfg.pattern, env, "column.pattern"),
+      pattern_fit: evalOptPatternFit(cfg.pattern_fit, env, "column.pattern_fit"),
       spacing_mm: evalOptNumber(cfg.spacing_mm, env, "column.spacing_mm"),
     });
   }
@@ -1261,6 +1303,7 @@ function buildTable(
     rotate: evalOptNumber(tbl.rotate, env, "table.rotate"),
     bg_color: tbl.bg_color !== undefined ? (evalOptBgColor(tbl.bg_color, env, th, "table.bg_color") ?? null) : null,
     pattern: tbl.pattern !== undefined ? (evalOptPattern(tbl.pattern, env, "table.pattern") ?? null) : null,
+    pattern_fit: evalOptPatternFit(tbl.pattern_fit, env, "table.pattern_fit"),
     spacing_mm: evalOptNumber(tbl.spacing_mm, env, "table.spacing_mm"),
   });
 
@@ -1372,6 +1415,7 @@ function buildTable(
           rotate: evalOptNumber(nr.cfg.rotate, rEnv, "row.rotate"),
           bg_color: mergedBg,
           pattern: evalOptPattern(nr.cfg.pattern, rEnv, "row.pattern"),
+          pattern_fit: evalOptPatternFit(nr.cfg.pattern_fit, rEnv, "row.pattern_fit"),
           spacing_mm: evalOptNumber(nr.cfg.spacing_mm, rEnv, "row.spacing_mm"),
         });
         const mergedBorder: ResolvedBorder = {
@@ -1423,6 +1467,7 @@ function buildTable(
         rotate: evalOptNumber(nr.cfg.rotate, rEnv, "row.rotate"),
         bg_color: mergedBg,
         pattern: evalOptPattern(nr.cfg.pattern, rEnv, "row.pattern"),
+        pattern_fit: evalOptPatternFit(nr.cfg.pattern_fit, rEnv, "row.pattern_fit"),
         spacing_mm: evalOptNumber(nr.cfg.spacing_mm, rEnv, "row.spacing_mm"),
       });
 
@@ -1702,6 +1747,8 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     if (unit.right) sanitizeCellLinks(unit.right, validAnchors);
   }
 
+  const warnings = collectGridFitWarnings(units, config.paper);
+
   return {
     meta: {
       year: config.calendar.year,
@@ -1715,5 +1762,81 @@ export function buildJournalPlan(config: JournalConfig): JournalPlan {
     theme: config.theme,
     goodnotes: config.goodnotes,
     units,
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
+}
+
+function resolveTracksMm(tracks: TrackSpec[], totalMm: number): number[] {
+  let fixed = 0;
+  let frSum = 0;
+  for (const t of tracks) {
+    if (t.unit === "mm") fixed += t.value;
+    else frSum += t.value;
+  }
+  const rem = Math.max(0, totalMm - fixed);
+  const unitFr = frSum > 0 ? rem / frSum : 0;
+  return tracks.map((t) => (t.unit === "mm" ? t.value : t.value * unitFr));
+}
+
+function collectGridFitWarnings(units: PlannedUnit[], paper: PaperConfig): PlanWarning[] {
+  const warnings: PlanWarning[] = [];
+  const seen = new Set<string>();
+  const EPS = 0.15;
+
+  const inspectCell = (cell: ResolvedCell, wMm: number, hMm: number, anchor: string): void => {
+    if (cell.pattern && cell.pattern !== "blank" && cell.pattern_fit === "tile" && cell.spacing_mm > 0) {
+      const step = cell.spacing_mm;
+      const rawRemX = cell.pattern === "lined" ? 0 : wMm - Math.floor((wMm + 1e-6) / step) * step;
+      const rawRemY = hMm - Math.floor((hMm + 1e-6) / step) * step;
+      const remX = rawRemX > EPS && rawRemX < step - EPS ? rawRemX : 0;
+      const remY = rawRemY > EPS && rawRemY < step - EPS ? rawRemY : 0;
+      if (remX > 0 || remY > 0) {
+        const key = `${cell.pattern}|${step.toFixed(2)}|${wMm.toFixed(1)}|${hMm.toFixed(1)}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          warnings.push({
+            code: "grid_remainder",
+            unit_anchor: anchor,
+            pattern: cell.pattern,
+            spacing_mm: step,
+            cell_width_mm: Number(wMm.toFixed(2)),
+            cell_height_mm: Number(hMm.toFixed(2)),
+            rem_x_mm: Number(remX.toFixed(2)),
+            rem_y_mm: Number(remY.toFixed(2)),
+            message: `${cell.pattern} grid (${step}mm) in ${wMm.toFixed(1)}×${hMm.toFixed(1)}mm cell leaves ${remX.toFixed(2)}×${remY.toFixed(2)}mm remainder (e.g. "${anchor}"). Size tracks in multiples of grid.spacing_mm or set pattern_fit: snap | center.`,
+          });
+        }
+      }
+    }
+    for (const ch of cell.children) {
+      if (ch.kind !== "table") continue;
+      const iw = Math.max(0, wMm - ch.margin.left - ch.margin.right);
+      const ih = Math.max(0, hMm - ch.margin.top - ch.margin.bottom);
+      const tw = ch.width.unit === "mm" ? ch.width.value : iw * (ch.width.value / 100);
+      const th = ch.height.unit === "mm" ? ch.height.value : ih * (ch.height.value / 100);
+      const colWidths = resolveTracksMm(ch.col_tracks, tw);
+      const rowHeights = resolveTracksMm(ch.row_tracks, th);
+      for (let r = 0; r < ch.cells.length; r++) {
+        let cCursor = 0;
+        for (const sub of ch.cells[r]!) {
+          if (cCursor >= colWidths.length) break;
+          const cEnd = Math.min(colWidths.length, cCursor + sub.col_span);
+          const rEnd = Math.min(rowHeights.length, r + sub.row_span);
+          let cw = 0;
+          for (let c = cCursor; c < cEnd; c++) cw += colWidths[c]!;
+          let chH = 0;
+          for (let rr = r; rr < rEnd; rr++) chH += rowHeights[rr]!;
+          inspectCell(sub, cw, chH, anchor);
+          cCursor = cEnd;
+        }
+      }
+    }
+  };
+
+  for (const u of units) {
+    if (u.page) inspectCell(u.page, paper.width_mm, paper.height_mm, u.anchor);
+    if (u.left) inspectCell(u.left, paper.width_mm, paper.height_mm, u.anchor);
+    if (u.right) inspectCell(u.right, paper.width_mm, paper.height_mm, u.anchor);
+  }
+  return warnings;
 }

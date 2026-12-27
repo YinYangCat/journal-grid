@@ -4,6 +4,7 @@ export type WeekStart = "monday" | "sunday";
 export type PaperPreset = "slim-tall" | "b6-slim" | "a5" | "custom";
 export type PageMode = "single" | "spread";
 export type GridStyle = "square" | "dot" | "lined" | "blank";
+export type PatternFit = "tile" | "snap" | "center";
 
 export type TextStyle = "normal" | "bold" | "italic" | "bold_italic";
 export type FontStyle = "normal" | "italic";
@@ -91,6 +92,7 @@ export interface PaperConfig {
 export interface GridConfig {
   style: GridStyle;
   spacing_mm: number;
+  pattern_fit: PatternFit;
 }
 
 export interface ThemeConfig {
@@ -210,6 +212,7 @@ export interface CellConfig {
   height?: number | string;
   bg_color?: string | null;
   pattern?: GridStyle | string;
+  pattern_fit?: PatternFit | string;
   spacing_mm?: number | string;
   border?: BorderConfig;
 
@@ -259,6 +262,7 @@ export interface TableColumnObjectConfig {
   border?: BorderConfig;
   bg_color?: string | null;
   pattern?: GridStyle | string;
+  pattern_fit?: PatternFit | string;
   spacing_mm?: number | string;
   margin?: MarginConfig;
   x_align?: number | string;
@@ -296,6 +300,7 @@ export interface TableConfig {
 
   bg_color?: string | null;
   pattern?: GridStyle | string;
+  pattern_fit?: PatternFit | string;
   spacing_mm?: number | string;
   border?: BorderConfig;
   text_color?: string;
@@ -454,6 +459,7 @@ const DIM_RE = /^(\d+(?:\.\d+)?)(mm|%)$/;
 const LEN_RE = /^(\d+(?:\.\d+)?)(mm|pt)$/;
 
 export const VALID_GRID_STYLES = new Set<GridStyle>(["square", "dot", "lined", "blank"]);
+export const VALID_PATTERN_FITS = new Set<PatternFit>(["tile", "snap", "center"]);
 const VALID_BORDER_LINE_STYLES = new Set<BorderLineStyle>(["none", "solid", "dashed", "dotted"]);
 const VALID_BORDER_SHORTHANDS = new Set<BorderShorthand>(["none", "thin", "thick", "dotted", "dashed"]);
 const VALID_TEXT_STYLES = new Set<TextStyle>(["normal", "bold", "italic", "bold_italic"]);
@@ -1018,6 +1024,9 @@ function validateColumns(cols: TableColumnsConfig, theme: ThemeConfig, fieldPath
     if (c.pattern !== undefined && !isExprString(c.pattern) && !VALID_GRID_STYLES.has(c.pattern as GridStyle)) {
       throw new Error(`${p}.pattern ("${String(c.pattern)}") must be square, dot, lined, or blank.`);
     }
+    if (c.pattern_fit !== undefined && !isExprString(c.pattern_fit) && !VALID_PATTERN_FITS.has(c.pattern_fit as PatternFit)) {
+      throw new Error(`${p}.pattern_fit ("${String(c.pattern_fit)}") must be tile, snap, or center.`);
+    }
     validateMaybeMargin(c.margin, `${p}.margin`);
     validateAlign(c.x_align, `${p}.x_align`);
     validateAlign(c.y_align, `${p}.y_align`);
@@ -1161,6 +1170,9 @@ function validateTable(tbl: TableConfig, theme: ThemeConfig, fieldPath: string, 
   if (tbl.pattern !== undefined && !isExprString(tbl.pattern) && !VALID_GRID_STYLES.has(tbl.pattern as GridStyle)) {
     throw new Error(`${fieldPath}.pattern ("${String(tbl.pattern)}") must be square, dot, lined, or blank.`);
   }
+  if (tbl.pattern_fit !== undefined && !isExprString(tbl.pattern_fit) && !VALID_PATTERN_FITS.has(tbl.pattern_fit as PatternFit)) {
+    throw new Error(`${fieldPath}.pattern_fit ("${String(tbl.pattern_fit)}") must be tile, snap, or center.`);
+  }
   if (tbl.spacing_mm !== undefined && !isExprString(tbl.spacing_mm)) {
     if (typeof tbl.spacing_mm !== "number" || tbl.spacing_mm <= 0) {
       throw new Error(`${fieldPath}.spacing_mm must be > 0.`);
@@ -1197,6 +1209,9 @@ function validateCell(cell: CellConfig, theme: ThemeConfig, fieldPath: string, d
   validateMaybeColor(cell.bg_color, theme, `${fieldPath}.bg_color`);
   if (cell.pattern !== undefined && !isExprString(cell.pattern) && !VALID_GRID_STYLES.has(cell.pattern as GridStyle)) {
     throw new Error(`${fieldPath}.pattern ("${String(cell.pattern)}") must be square, dot, lined, or blank.`);
+  }
+  if (cell.pattern_fit !== undefined && !isExprString(cell.pattern_fit) && !VALID_PATTERN_FITS.has(cell.pattern_fit as PatternFit)) {
+    throw new Error(`${fieldPath}.pattern_fit ("${String(cell.pattern_fit)}") must be tile, snap, or center.`);
   }
   if (cell.spacing_mm !== undefined && !isExprString(cell.spacing_mm)) {
     if (typeof cell.spacing_mm !== "number" || cell.spacing_mm <= 0) {
@@ -1418,6 +1433,10 @@ export function resolveConfig(
   if (spacingMm <= 0) {
     throw new Error(`Invalid grid.spacing_mm: ${String(spacingMm)}. Must be > 0.`);
   }
+  const patternFit: PatternFit = raw.grid?.pattern_fit ?? "tile";
+  if (!VALID_PATTERN_FITS.has(patternFit)) {
+    throw new Error(`Invalid grid.pattern_fit: "${String(patternFit)}". Expected tile, snap, or center.`);
+  }
 
   const theme: ThemeConfig = {
     font_family: raw.theme?.font_family ?? DEFAULT_THEME.font_family,
@@ -1543,6 +1562,7 @@ export function resolveConfig(
     grid: {
       style: gridStyle,
       spacing_mm: spacingMm,
+      pattern_fit: patternFit,
     },
     theme,
     goodnotes: {

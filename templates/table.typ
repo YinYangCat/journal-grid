@@ -193,9 +193,38 @@
       place(top + left, rect(width: w, height: h, fill: rgb(node.bg_color), stroke: none))
     }
     if node.pattern != none and node.pattern != "blank" {
+      let step = node.spacing_mm * 1mm
       let pat = draw-pattern(spacing-mm: node.spacing_mm, style: node.pattern, th: th)
-      if pat != none {
-        place(top + left, rect(width: w, height: h, fill: pat, stroke: none))
+      let fit = node.at("pattern_fit", default: "tile")
+      if pat != none and step > 0pt {
+        if fit == "snap" {
+          let full-cols = calc.floor(w / step)
+          let full-rows = calc.floor(h / step)
+          let sw = if node.pattern == "lined" { w } else { full-cols * step }
+          let sh = full-rows * step
+          let dx = if node.pattern == "lined" { 0pt } else { (w - sw) / 2 }
+          let dy = (h - sh) / 2
+          if sw > 0pt and sh > 0pt {
+            let box-stroke = if node.pattern == "square" {
+              0.4pt + th.grid
+            } else {
+              none
+            }
+            place(top + left, dx: dx, dy: dy, rect(width: sw, height: sh, fill: pat, stroke: box-stroke))
+          }
+        } else if fit == "center" {
+          let full-cols = calc.floor(w / step)
+          let full-rows = calc.floor(h / step)
+          let rem-x = w - full-cols * step
+          let rem-y = h - full-rows * step
+          let dx = if node.pattern == "lined" { 0pt } else { (rem-x / 2) - step }
+          let dy = (rem-y / 2) - step
+          let rw = if node.pattern == "lined" { w } else { w + 2 * step }
+          let rh = h + 2 * step
+          place(top + left, dx: dx, dy: dy, rect(width: rw, height: rh, fill: pat, stroke: none))
+        } else {
+          place(top + left, rect(width: w, height: h, fill: pat, stroke: none))
+        }
       }
     }
   })
