@@ -84,7 +84,6 @@ components:
               text_color: muted
         - height: 1fr
           pattern: dot
-          pattern_fit: snap
           border: thin
 
   cover_page:
@@ -346,7 +345,6 @@ components:
               text_color: muted
         - height: 1fr
           pattern: square
-          pattern_fit: snap
           border: thin
 
   monthly_calendar_spread:
@@ -526,7 +524,6 @@ components:
           margin:
             top: 2mm
           pattern: square
-          pattern_fit: snap
           border: thin
           children:
             - use: std.mini_cal
