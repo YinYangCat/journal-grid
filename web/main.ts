@@ -15,14 +15,18 @@ import {
 import { buildJournalPlan, daysInMonth, type JournalPlan } from "../src/planner.js";
 import {
   type CalendarEventConfig,
-  type DeepPartial,
   type JournalConfig,
+  type RawJournalConfig,
   resolveConfig,
 } from "../src/schema.js";
+import { parseStdComponentsYaml, registerStdComponents } from "../src/std.js";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
+import stdComponentsYaml from "../std/components.yaml?raw";
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
 import aiGuideMd from "../docs/AI_GUIDE.md?raw";
+
+registerStdComponents(parseStdComponentsYaml(stdComponentsYaml));
 
 const STORAGE_KEY = "journalgen:yaml:v30";
 const PRESETS: Record<string, string> = {
@@ -503,7 +507,7 @@ async function fetchIcsUrl(url: string): Promise<void> {
 }
 
 function parseEditorConfig(source: string): JournalConfig {
-  const parsed = parseYaml(source, { merge: true }) as DeepPartial<JournalConfig>;
+  const parsed = parseYaml(source, { merge: true }) as RawJournalConfig;
   const cfg = resolveConfig(parsed);
 
   // Merge portable YAML `calendar.ics` URLs (triggering async fetch for any uncached URLs)
@@ -1033,7 +1037,7 @@ const initialYaml = (() => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (!saved) return defaultYaml;
   try {
-    resolveConfig(parseYaml(saved, { merge: true }) as DeepPartial<JournalConfig>);
+    resolveConfig(parseYaml(saved, { merge: true }) as RawJournalConfig);
     return saved;
   } catch {
     return defaultYaml;
