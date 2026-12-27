@@ -85,8 +85,6 @@ components:
             bottom: thin
           texts:
             - text: "{{ params.year }}"
-              badge: true
-              badge_colors: "{{ if(valid, badge_colors(params.year, params.month, params.day), null) }}"
               x_align: 0
               y_align: 0
               margin:
