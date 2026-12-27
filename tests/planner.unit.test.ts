@@ -104,3 +104,24 @@ test("incomplete ICS events cannot inherit the preceding title or date", () => {
   const input = [event("DTSTART:20270101T080000Z\nSUMMARY:OK"), event("DTSTART:20270102"), event("SUMMARY:Missing")];
   assert.deepEqual(parseIcsEvents(input.join("\n")), [{ date: "2027-01-01", label: "OK" }]);
 });
+
+for (const year of [1900, 2100]) {
+  test(`calendar accepts boundary year ${year}`, () => {
+    assert.equal(resolveConfig({ calendar: { year } }).calendar.year, year);
+  });
+}
+
+for (const year of [1899, 2101, 2027.5]) {
+  test(`calendar rejects year ${year}`, () => {
+    assert.throws(() => resolveConfig({ calendar: { year } }), /Invalid calendar.year/);
+  });
+}
+
+test("a partial date range is rejected", () => {
+  assert.throws(() => resolveConfig({ calendar: { start_date: "2027-01-01" } }), /Specify both/);
+});
+
+test("the end date cannot precede the start date", () => {
+  const calendar = { start_date: "2027-01-02", end_date: "2027-01-01" };
+  assert.throws(() => resolveConfig({ calendar }), /must be on or after/);
+});
