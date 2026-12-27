@@ -1251,6 +1251,8 @@ copyAiGuideBtn.addEventListener("click", async () => {
   }
 });
 
+const DEFAULT_PROD_MCP_API_URL = "https://journal-grid-mcp.khemi.workers.dev";
+
 const MCP_API_BASE = (() => {
   const params = new URLSearchParams(window.location.search);
   const fromQuery = params.get("api")?.trim();
@@ -1258,7 +1260,7 @@ const MCP_API_BASE = (() => {
   const fromEnv = (import.meta.env.VITE_MCP_API_URL as string | undefined)?.trim();
   if (fromEnv) return fromEnv.replace(/\/+$/, "");
   if (import.meta.env.DEV) return "http://127.0.0.1:8787";
-  return "";
+  return DEFAULT_PROD_MCP_API_URL;
 })();
 
 async function loadSharedConfigFromUrl(): Promise<boolean> {
