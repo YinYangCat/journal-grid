@@ -24,13 +24,17 @@ import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 import stdComponentsYaml from "../std/components.yaml?raw";
 import fullPresetYaml from "../presets/weekly-slim.yaml?raw";
+import fiveYearPresetYaml from "../presets/hobonichi-5year.yaml?raw";
+import gridFitPresetYaml from "../presets/grid-fit-demo.yaml?raw";
 import aiGuideMd from "../docs/AI_GUIDE.md?raw";
 
 registerStdComponents(parseStdComponentsYaml(stdComponentsYaml));
 
-const STORAGE_KEY = "journalgen:yaml:v30";
+const STORAGE_KEY = "journalgen:yaml:v31";
 const PRESETS: Record<string, string> = {
   full: fullPresetYaml,
+  "five-year": fiveYearPresetYaml,
+  "grid-fit": gridFitPresetYaml,
 };
 
 // In local dev (`npm run web:dev`), auto-load any gitignored `presets/*.local.yaml` into the Preset dropdown!
