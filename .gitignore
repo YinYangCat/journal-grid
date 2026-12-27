@@ -6,3 +6,5 @@ out/
 presets/*.local.yaml
 *.pdf
 !docs/**/*.pdf
+
+test-results/
