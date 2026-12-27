@@ -43,7 +43,7 @@
     })
   } else if style == "dot" {
     tiling(size: (step, step), {
-      place(center + horizon, circle(radius: 0.45pt, fill: th.rule))
+      place(center + horizon, circle(radius: 0.65pt, fill: th.muted))
     })
   } else {
     none
