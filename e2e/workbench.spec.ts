@@ -109,3 +109,19 @@ test("sheet label is printed only when there is a trim strip for it", async ({ p
   expect(await sheetText("slim-tall")).toContain("Sheet 1/1 Front");
   expect(await sheetText("a5")).not.toContain("Sheet 1/1 Front");
 });
+
+/** Checks that the left edge of a page wider than the preview can be scrolled into view. */
+test("a page wider than the preview is not cut off on the left", async ({ page }) => {
+  await showNotes(page);
+  for (let i = 0; i < 12; i++) await page.locator("#zoom-in").click();
+  const gap = await page.locator("#preview-stage").evaluate(stage => {
+    stage.scrollLeft = 0;
+    const sheet = stage.querySelector(".page-sheet")!;
+    return {
+      overflow: stage.scrollWidth - stage.clientWidth,
+      left: sheet.getBoundingClientRect().left - stage.getBoundingClientRect().left,
+    };
+  });
+  expect(gap.overflow).toBeGreaterThan(0);
+  expect(gap.left).toBeGreaterThanOrEqual(0);
+});
