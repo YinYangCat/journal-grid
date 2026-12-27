@@ -1,6 +1,6 @@
 # Default Journal Blueprint (Full Year 2027 · v2 Parameterized Table Engine)
-# Every page is a Cell/Table. Alignments use flush [0, 1] (x_align, y_align).
-# Styles inherit top-down: Table -> Column -> Row -> Cell -> TextItem. Press Ctrl+Enter to render.
+# Every page and component is a Cell/Table with explicit params & zero hidden magic.
+# Press Ctrl+Enter in the web workbench to render.
 
 vars:
   year: 2027
@@ -57,6 +57,7 @@ paper:
 grid:
   style: square           # square | dot | lined | blank
   spacing_mm: 3.55
+  pattern_fit: snap       # tile | snap | center
 
 theme:
   accent: "#B84A39"          # Sunday + accent color
@@ -83,14 +84,18 @@ components:
               text_color: muted
         - height: 1fr
           pattern: dot
+          pattern_fit: snap
           border: thin
 
-pages:
-  - name: Cover
+  cover_page:
+    params:
+      year: required
+      subtitle: "Weekly Slim · Parameterized Table Edition"
+    name: Cover
     anchor: cover
     page:
       texts:
-        - text: "{{ vars.year }}"
+        - text: "{{ params.year }}"
           x_align: 0
           y_align: 0.30
           font_size: 32
@@ -102,19 +107,22 @@ pages:
           font_size: 16
           font_weight: bold
           text_color: ink
-        - text: "Weekly Slim · Parameterized Table Edition"
+        - text: "{{ params.subtitle }}"
           x_align: 0
           y_align: 0.49
           font_size: 8
           text_color: muted
 
-  - name: "{{ vars.year }} Overview"
+  overview_page:
+    params:
+      year: required
+    name: "{{ params.year }} Overview"
     anchor: overview
     page:
       rows:
         - use: std.page_header
           with:
-            title: "{{ vars.year }} Overview"
+            title: "{{ params.year }} Overview"
             right_text: "Tap a month"
         - height: 1fr
           margin:
@@ -126,7 +134,7 @@ pages:
               let:
                 m_idx: "{{ r * 2 + c }}"
                 in_range: "{{ m_idx < months_in_range() }}"
-                my: "{{ if(in_range, range_month_year(m_idx), vars.year) }}"
+                my: "{{ if(in_range, range_month_year(m_idx), params.year) }}"
                 mm: "{{ if(in_range, range_month_num(m_idx), 1) }}"
               border:
                 right: "{{ if(c == 0, 'thin', 'none') }}"
@@ -145,383 +153,430 @@ pages:
             top: thin
           use: std.calendar_legend
 
+  monthly_tracker_spread:
+    params:
+      year: required
+      month: required
+      month_anchor: required
+      first_week_anchor: required
+    let:
+      m_name: "{{ calendar.month_names[params.month] }}"
+    name: "{{ m_name }} {{ params.year }} — Tracker"
+    anchor: "{{ params.month_anchor }}"
+    left:
+      rows:
+        - height: 9mm
+          border:
+            bottom: thin
+          texts:
+            - text: "{{ m_name }} {{ params.year }}"
+              x_align: 0
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 9.5
+              font_weight: bold
+            - text: "Overview"
+              x_align: 0.78
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6
+              text_color: muted
+              link_to: overview
+            - text: "Weeks →"
+              x_align: 1
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6
+              text_color: accent
+              link_to: "{{ params.first_week_anchor }}"
+        - height: 1fr
+          margin:
+            top: 3mm
+          table:
+            rows:
+              - id: group_header
+                height: 3mm
+                x_align: 0.5
+                y_align: 0.25
+                font_size: 5.4
+                font_weight: bold
+                border:
+                  bottom: thick
+              - id: col_header
+                height: 10mm
+                x_align: 0.5
+                y_align: 0.92
+                font_size: 5.4
+                rotate: -90
+                border:
+                  bottom: thin
+              - repeat: "{{ days_in_month(params.year, params.month) }}"
+                let:
+                  d: "{{ i + 1 }}"
+                  dow: "{{ weekday(params.year, params.month, d) }}"
+                  dow_str: "{{ slice(calendar.day_short[dow], 0, 2) }}"
+                  day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
+                y_align: 0.5
+                bg_color: "{{ if(is_weekend(dow), theme.weekend_tint, null) }}"
+            columns:
+              day:
+                width: 8mm
+                border:
+                  left: none
+                  right:
+                    style: dashed
+                    weight: thin
+                  bottom: thin
+                texts:
+                  - text: "{{ d }} {{ dow_str }}"
+                    font_size: 5.6
+                    font_weight: bold
+                    text_color: "{{ day_color }}"
+                rows:
+                  group_header:
+                    texts: []
+                    border:
+                      bottom: none
+                  col_header:
+                    texts:
+                      - text: "DAY"
+                        rotate: 0
+                        x_align: 0
+                        font_size: 5.4
+                        text_color: muted
+                        font_weight: bold
+              good_habits:
+                border:
+                  right: thick
+                rows:
+                  group_header:
+                    text: "GOOD HABITS"
+                columns:
+                  sleep:
+                    width: 2
+                    rows:
+                      col_header:
+                        text: "Sleep"
+                        rotate: 0
+                  exercise:
+                    rows:
+                      col_header:
+                        text: "Exercise"
+                  read:
+                    rows:
+                      col_header:
+                        text: "Read"
+                  journal:
+                    rows:
+                      col_header:
+                        text: "Journal"
+                  stretch:
+                    rows:
+                      col_header:
+                        text: "Stretch"
+              bad_habits:
+                border:
+                  right: thick
+                rows:
+                  group_header:
+                    text: "BAD HABITS"
+                columns:
+                  late_night:
+                    rows:
+                      col_header:
+                        text: "Late Night"
+                  junk_food:
+                    rows:
+                      col_header:
+                        text: "Junk Food"
+                  scroll:
+                    rows:
+                      col_header:
+                        text: "Scroll"
+              money:
+                rows:
+                  group_header:
+                    text: "MONEY"
+                columns:
+                  spent:
+                    width: 3
+                    rows:
+                      col_header:
+                        text: "Spent"
+                        rotate: 0
+    right:
+      rows:
+        - use: std.page_header
+          with:
+            title: "{{ m_name }} Focus"
+            right_text: "Monthly Tracker"
+        - height: 5mm
+          margin:
+            top: 3mm
+          texts:
+            - text: "TOP PRIORITIES"
+              x_align: 0
+              y_align: 0.9
+              font_size: 5.8
+              font_weight: bold
+              text_color: muted
+        - height: 28mm
+          table:
+            rows: 3
+            columns: 1
+            border:
+              bottom: thin
+            shape:
+              kind: square
+              size: 2.5mm
+              radius: 0.5pt
+              stroke: rule_line
+              x_align: 0
+              y_align: 0.5
+        - height: 8mm
+          texts:
+            - text: "NOTES & REFLECTION"
+              x_align: 0
+              y_align: 0.75
+              font_size: 5.8
+              font_weight: bold
+              text_color: muted
+        - height: 1fr
+          pattern: square
+          pattern_fit: snap
+          border: thin
+
+  monthly_calendar_spread:
+    params:
+      year: required
+      month: required
+      first_week_anchor: required
+    let:
+      m_name: "{{ calendar.month_names[params.month] }}"
+    name: "{{ m_name }} {{ params.year }} — Calendar"
+    anchor: "{{ 'cal-' + params.year + '-' + pad2(params.month) }}"
+    left:
+      rows:
+        - use: std.page_header
+          with:
+            title: "{{ m_name }} {{ params.year }}"
+        - height: 4.5mm
+          margin:
+            top: 2.5mm
+          use: std.weekday_header
+          with:
+            col_start: 0
+            col_end: 4
+            chars: 3
+            font_size: 6
+            font_weight: bold
+            text_color: muted
+        - height: 1fr
+          use: std.month_matrix
+          with:
+            year: "{{ params.year }}"
+            month: "{{ params.month }}"
+            col_start: 0
+            col_end: 4
+            font_size: 6.5
+            shade_weekends: true
+            show_events: true
+            cell_border: thin
+        - use: monthly_notes
+    right:
+      rows:
+        - use: std.page_header
+          with:
+            title: "Monthly Calendar"
+            right_text: "Weeks →"
+            right_link: "{{ params.first_week_anchor }}"
+            right_color: accent
+        - height: 4.5mm
+          margin:
+            top: 2.5mm
+          use: std.weekday_header
+          with:
+            col_start: 4
+            col_end: 7
+            chars: 3
+            font_size: 6
+            font_weight: bold
+            text_color: muted
+        - height: 1fr
+          use: std.month_matrix
+          with:
+            year: "{{ params.year }}"
+            month: "{{ params.month }}"
+            col_start: 4
+            col_end: 7
+            font_size: 6.5
+            shade_weekends: true
+            show_events: true
+            cell_border: thin
+        - use: monthly_notes
+
+  weekly_spread:
+    params:
+      year: required
+      month: required
+      week_index: required
+      month_anchor: required
+    let:
+      m_short: "{{ calendar.month_short[params.month] }}"
+      wnum: "{{ week_num(params.year, params.month, params.week_index) }}"
+      wrange: "{{ week_range_label(params.year, params.month, params.week_index) }}"
+    name: "W{{ wnum }} ({{ wrange }})"
+    anchor: "{{ 'week-' + week_start_iso(params.year, params.month, params.week_index) }}"
+    left:
+      rows:
+        - height: 9mm
+          border:
+            bottom: thin
+          texts:
+            - text: "{{ m_short }} {{ params.year }} · {{ wrange }}"
+              x_align: 0
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 9.5
+              font_weight: bold
+              link_to: "{{ params.month_anchor }}"
+            - text: "W{{ wnum }}"
+              x_align: 1
+              y_align: 1
+              margin:
+                bottom: 1.5pt
+              font_size: 6
+              font_weight: bold
+              text_color: muted
+              bg_color: "#F7F5F0"
+        - height: 1fr
+          margin:
+            top: 2mm
+          table:
+            rows:
+              - repeat: 7
+                let:
+                  dy: "{{ week_day_year(params.year, params.month, params.week_index, i) }}"
+                  dm: "{{ week_day_month(params.year, params.month, params.week_index, i) }}"
+                  dd: "{{ week_day_num(params.year, params.month, params.week_index, i) }}"
+                  dow: "{{ weekday(dy, dm, dd) }}"
+                  dow_upper: "{{ upper(calendar.day_short[dow]) }}"
+                  day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
+                bg_color: "{{ if(is_weekend(dow), theme.weekend_tint, null) }}"
+            columns:
+              date:
+                width: 11.5mm
+                border:
+                  left: none
+                  right: thin
+                  bottom: thin
+                texts:
+                  - text: "{{ dd }}"
+                    badge: true
+                    badge_colors: "{{ badge_colors(dy, dm, dd) }}"
+                    x_align: 0
+                    y_align: 0
+                    margin:
+                      top: 0.8mm
+                      left: 0.6mm
+                    font_size: 9.5
+                    font_weight: bold
+                    text_color: "{{ day_color }}"
+                  - text: "{{ dow_upper }}"
+                    x_align: 0.2
+                    y_align: 0.4
+                    margin:
+                      left: 0.6mm
+                    font_size: 5.5
+                    text_color: "{{ day_color }}"
+              notes:
+                width: 1fr
+                border:
+                  left: none
+                  bottom: thin
+                children:
+                  - table:
+                      margin:
+                        left: 1.5mm
+                        right: 0.5mm
+                      rows:
+                        - border:
+                            bottom: dotted
+                        - {}
+                  - text: "{{ events_text(dy, dm, dd) }}"
+                    x_align: 1
+                    y_align: 0
+                    margin:
+                      top: 0.7mm
+                      right: 0.7mm
+                    font_size: 5
+                    text_color: muted
+    right:
+      rows:
+        - use: std.page_header
+          with:
+            title: "Notes & Tasks"
+            right_text: "Overview"
+            right_link: overview
+        - height: 1fr
+          margin:
+            top: 2mm
+          pattern: square
+          pattern_fit: snap
+          border: thin
+          children:
+            - use: std.mini_cal
+              with:
+                year: "{{ params.year }}"
+                month: "{{ params.month }}"
+                highlight_week: true
+                week_year: "{{ params.year }}"
+                week_month: "{{ params.month }}"
+                week_index: "{{ params.week_index }}"
+                link_to: "{{ params.month_anchor }}"
+              width: 32mm
+              height: 24mm
+              x_align: 1
+              y_align: 0
+              bg_color: "#FFFFFF"
+
+pages:
+  - use: cover_page
+    with:
+      year: "{{ vars.year }}"
+
+  - use: overview_page
+    with:
+      year: "{{ vars.year }}"
+
   - repeat: "{{ months_in_range() }}"
     let:
       my: "{{ range_month_year(i) }}"
       mm: "{{ range_month_num(i) }}"
-      m_name: "{{ calendar.month_names[mm] }}"
-      m_short: "{{ calendar.month_short[mm] }}"
       m_anchor: "{{ 'month-' + my + '-' + pad2(mm) }}"
       first_week_anchor: "{{ 'week-' + week_start_iso(my, mm, 0) }}"
     items:
-      - name: "{{ m_name }} {{ my }} — Tracker"
-        anchor: "{{ m_anchor }}"
-        left:
-          rows:
-            - height: 9mm
-              border:
-                bottom: thin
-              texts:
-                - text: "{{ m_name }} {{ my }}"
-                  x_align: 0
-                  y_align: 1
-                  margin:
-                    bottom: 1.5pt
-                  font_size: 9.5
-                  font_weight: bold
-                - text: "Overview"
-                  x_align: 0.78
-                  y_align: 1
-                  margin:
-                    bottom: 1.5pt
-                  font_size: 6
-                  text_color: muted
-                  link_to: overview
-                - text: "Weeks →"
-                  x_align: 1
-                  y_align: 1
-                  margin:
-                    bottom: 1.5pt
-                  font_size: 6
-                  text_color: accent
-                  link_to: "{{ first_week_anchor }}"
-            - height: 1fr
-              margin:
-                top: 3mm
-              table:
-                rows:
-                  - id: group_header
-                    height: 3mm
-                    x_align: 0.5
-                    y_align: 0.25
-                    font_size: 5.4
-                    font_weight: bold
-                    border:
-                      bottom: thick
-                  - id: col_header
-                    height: 10mm
-                    x_align: 0.5
-                    y_align: 0.92
-                    font_size: 5.4
-                    rotate: -90
-                    border:
-                      bottom: thin
-                  - repeat: "{{ days_in_month(my, mm) }}"
-                    let:
-                      d: "{{ i + 1 }}"
-                      dow: "{{ weekday(my, mm, d) }}"
-                      dow_str: "{{ slice(calendar.day_short[dow], 0, 2) }}"
-                      day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
-                    y_align: 0.5
-                    bg_color: "{{ if(is_weekend(dow), theme.weekend_tint, null) }}"
-                columns:
-                  day:
-                    width: 8mm
-                    border:
-                      left: none
-                      right:
-                        style: dashed
-                        weight: thin
-                      bottom: thin
-                    texts:
-                      - text: "{{ d }} {{ dow_str }}"
-                        badge: true
-                        badge_colors: "{{ badge_colors(my, mm, d) }}"
-                        font_size: 5.6
-                        font_weight: bold
-                        text_color: "{{ day_color }}"
-                    rows:
-                      group_header:
-                        texts: []
-                        border:
-                          bottom: none
-                      col_header:
-                        texts:
-                          - text: "DAY"
-                            rotate: 0
-                            x_align: 0
-                            font_size: 5.4
-                            text_color: muted
-                            font_weight: bold
-                  good_habits:
-                    border:
-                      right: thick
-                    rows:
-                      group_header:
-                        text: "GOOD HABITS"
-                    columns:
-                      sleep:
-                        width: 2
-                        rows:
-                          col_header:
-                            text: "Sleep"
-                            rotate: 0
-                      ran:
-                        rows:
-                          col_header:
-                            text: "Exercise"
-                      read:
-                        rows:
-                          col_header:
-                            text: "Read"
-                      journal:
-                        rows:
-                          col_header:
-                            text: "Journal"
-                      stretch:
-                        rows:
-                          col_header:
-                            text: "Stretch"
-                  bad_habits:
-                    border:
-                      right: thick
-                    rows:
-                      group_header:
-                        text: "BAD HABITS"
-                    columns:
-                      late_night:
-                        rows:
-                          col_header:
-                            text: "Late Night"
-                      junk_food:
-                        rows:
-                          col_header:
-                            text: "Junk Food"
-                      scroll:
-                        rows:
-                          col_header:
-                            text: "Scroll"
-                  money:
-                    rows:
-                      group_header:
-                        text: "MONEY"
-                    columns:
-                      spent:
-                        width: 3
-                        rows:
-                          col_header:
-                            text: "Spent"
-                            rotate: 0
-        right:
-          rows:
-            - use: std.page_header
-              with:
-                title: "{{ m_name }} Focus"
-                right_text: "Monthly Tracker"
-            - height: 5mm
-              margin:
-                top: 3mm
-              texts:
-                - text: "TOP PRIORITIES"
-                  x_align: 0
-                  y_align: 0.9
-                  font_size: 5.8
-                  font_weight: bold
-                  text_color: muted
-            - height: 28mm
-              table:
-                rows: 3
-                columns: 1
-                border:
-                  bottom: thin
-                shape:
-                  kind: square
-                  size: 2.5mm
-                  radius: 0.5pt
-                  stroke: rule_line
-                  x_align: 0
-                  y_align: 0.5
-            - height: 8mm
-              texts:
-                - text: "NOTES & REFLECTION"
-                  x_align: 0
-                  y_align: 0.75
-                  font_size: 5.8
-                  font_weight: bold
-                  text_color: muted
-            - height: 1fr
-              pattern: square
-              border: thin
+      - use: monthly_tracker_spread
+        with:
+          year: "{{ my }}"
+          month: "{{ mm }}"
+          month_anchor: "{{ m_anchor }}"
+          first_week_anchor: "{{ first_week_anchor }}"
 
-      - name: "{{ m_name }} {{ my }} — Calendar"
-        anchor: "{{ 'cal-' + my + '-' + pad2(mm) }}"
-        left:
-          rows:
-            - use: std.page_header
-              with:
-                title: "{{ m_name }} {{ my }}"
-            - height: 4.5mm
-              margin:
-                top: 2.5mm
-              use: std.weekday_header
-              with:
-                col_start: 0
-                col_end: 4
-                chars: 3
-                font_size: 6
-                font_weight: bold
-                text_color: muted
-            - height: 1fr
-              use: std.month_matrix
-              with:
-                year: "{{ my }}"
-                month: "{{ mm }}"
-                col_start: 0
-                col_end: 4
-                font_size: 6.5
-                shade_weekends: true
-                show_events: true
-                cell_border: thin
-            - use: monthly_notes
-        right:
-          rows:
-            - use: std.page_header
-              with:
-                title: "Monthly Calendar"
-                right_text: "Weeks →"
-                right_link: "{{ first_week_anchor }}"
-                right_color: accent
-            - height: 4.5mm
-              margin:
-                top: 2.5mm
-              use: std.weekday_header
-              with:
-                col_start: 4
-                col_end: 7
-                chars: 3
-                font_size: 6
-                font_weight: bold
-                text_color: muted
-            - height: 1fr
-              use: std.month_matrix
-              with:
-                year: "{{ my }}"
-                month: "{{ mm }}"
-                col_start: 4
-                col_end: 7
-                font_size: 6.5
-                shade_weekends: true
-                show_events: true
-                cell_border: thin
-            - use: monthly_notes
+      - use: monthly_calendar_spread
+        with:
+          year: "{{ my }}"
+          month: "{{ mm }}"
+          first_week_anchor: "{{ first_week_anchor }}"
 
       - repeat: "{{ weeks_in_month(my, mm) }}"
-        let:
-          w: "{{ i }}"
-          wnum: "{{ week_num(my, mm, w) }}"
-          wrange: "{{ week_range_label(my, mm, w) }}"
-          w_anchor: "{{ 'week-' + week_start_iso(my, mm, w) }}"
-        name: "W{{ wnum }} ({{ wrange }})"
-        anchor: "{{ w_anchor }}"
-        left:
-          rows:
-            - height: 9mm
-              border:
-                bottom: thin
-              texts:
-                - text: "{{ m_short }} {{ my }} · {{ wrange }}"
-                  x_align: 0
-                  y_align: 1
-                  margin:
-                    bottom: 1.5pt
-                  font_size: 9.5
-                  font_weight: bold
-                  link_to: "{{ m_anchor }}"
-                - text: "W{{ wnum }}"
-                  x_align: 1
-                  y_align: 1
-                  margin:
-                    bottom: 1.5pt
-                  font_size: 6
-                  font_weight: bold
-                  text_color: muted
-                  bg_color: "#F7F5F0"
-            - height: 1fr
-              margin:
-                top: 2mm
-              table:
-                rows:
-                  - repeat: 7
-                    let:
-                      dy: "{{ week_day_year(my, mm, w, i) }}"
-                      dm: "{{ week_day_month(my, mm, w, i) }}"
-                      dd: "{{ week_day_num(my, mm, w, i) }}"
-                      dow: "{{ weekday(dy, dm, dd) }}"
-                      dow_upper: "{{ upper(calendar.day_short[dow]) }}"
-                      day_color: "{{ if(dow == 0, theme.accent, if(dow == 6, theme.saturday_accent, theme.ink)) }}"
-                    bg_color: "{{ if(is_weekend(dow), theme.weekend_tint, null) }}"
-                columns:
-                  date:
-                    width: 11.5mm
-                    border:
-                      left: none
-                      right: thin
-                      bottom: thin
-                    texts:
-                      - text: "{{ dd }}"
-                        badge: true
-                        badge_colors: "{{ badge_colors(dy, dm, dd) }}"
-                        x_align: 0
-                        y_align: 0
-                        margin:
-                          top: 0.8mm
-                          left: 0.6mm
-                        font_size: 9.5
-                        font_weight: bold
-                        text_color: "{{ day_color }}"
-                      - text: "{{ dow_upper }}"
-                        x_align: 0.2
-                        y_align: 0.4
-                        margin:
-                          left: 0.6mm
-                        font_size: 5.5
-                        text_color: "{{ day_color }}"
-                  notes:
-                    width: 1fr
-                    border:
-                      left: none
-                      bottom: thin
-                    children:
-                      - table:
-                          margin:
-                            left: 1.5mm
-                            right: 0.5mm
-                          rows:
-                            - border:
-                                bottom: dotted
-                            - {}
-                      - text: "{{ events_text(dy, dm, dd) }}"
-                        x_align: 1
-                        y_align: 0
-                        margin:
-                          top: 0.7mm
-                          right: 0.7mm
-                        font_size: 5
-                        text_color: muted
-        right:
-          rows:
-            - use: std.page_header
-              with:
-                title: "Notes & Tasks"
-                right_text: "Overview"
-                right_link: overview
-            - height: 1fr
-              margin:
-                top: 2mm
-              pattern: square
-              border: thin
-              children:
-                - use: std.mini_cal
-                  with:
-                    year: "{{ my }}"
-                    month: "{{ mm }}"
-                    highlight_week: true
-                    week_year: "{{ my }}"
-                    week_month: "{{ mm }}"
-                    week_index: "{{ w }}"
-                    link_to: "{{ m_anchor }}"
-                  width: 32mm
-                  height: 24mm
-                  x_align: 1
-                  y_align: 0
-                  bg_color: "#FFFFFF"
+        use: weekly_spread
+        with:
+          year: "{{ my }}"
+          month: "{{ mm }}"
+          week_index: "{{ i }}"
+          month_anchor: "{{ m_anchor }}"
