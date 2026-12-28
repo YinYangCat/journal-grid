@@ -3,6 +3,7 @@
 Stateless Cloudflare Worker (managed with Cloudflare's official `cf` CLI) serving:
 - **Streamable HTTP MCP (`POST /mcp`)** — `get_guide`, `get_preset`, `validate_and_preview`, `get_config`
 - **Config REST API (`GET /api/configs/:id`, `POST /api/configs`)** — used by the GitHub Pages workbench for `?id=<shortId>` loading and `Share ID`
+- **Calendar route (`POST /api/ics`)** — fetches the Google Calendar `.ics` link sent as the request body. Other sites are refused, and links and calendars are never stored
 
 ## $0 Free-Tier Safety
 - Keep your account on **Workers Free** (do not upgrade to Workers Paid). Cloudflare hard-caps free daily limits (100k Worker req/day, 100k KV reads/day, 1k KV writes/day, 1 GB KV storage) instead of billing.

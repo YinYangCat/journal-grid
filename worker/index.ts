@@ -9,6 +9,7 @@ import {
   isValidShortId,
   saveValidatedConfig,
 } from "../src/ai-service.js";
+import { fetchGoogleCalendar } from "../src/ics-proxy.js";
 import { parseStdComponentsYaml, registerStdComponents } from "../src/std.js";
 
 registerStdComponents(parseStdComponentsYaml(stdComponentsYaml));
@@ -107,6 +108,23 @@ export default {
         return new Response(null, { status: 202, headers: corsHeaders(request) });
       }
       return jsonResponse(request, result.body, result.status);
+    }
+
+    // REST API: Fetch a Google Calendar .ics link, which browsers block with CORS.
+    // The link comes in the POST body because secret links must not end up in request logs.
+    if (url.pathname === "/api/ics" && request.method === "POST") {
+      const calendar = await fetchGoogleCalendar(await request.text());
+      if (!calendar.ok) {
+        return jsonResponse(request, { ok: false, error: calendar.error }, calendar.status);
+      }
+      return new Response(calendar.body, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/calendar; charset=utf-8",
+          "Cache-Control": "no-store",
+          ...corsHeaders(request),
+        },
+      });
     }
 
     // REST API: Save validated YAML and get a short ID
