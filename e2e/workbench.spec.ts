@@ -176,6 +176,16 @@ test("font_weight bold changes the printed letters", async ({ page }) => {
   expect(bold).not.toEqual(regular);
 });
 
+/** Checks that Thai letters are drawn, not replaced by one missing-glyph box. */
+test("Thai text prints real letters in regular and bold", async ({ page }) => {
+  await showNotes(page);
+  const regular = await glyphShapes(page, "กขค", "regular");
+  const bold = await glyphShapes(page, "กขค", "bold");
+  expect(regular).toHaveLength(3);
+  expect(bold).toHaveLength(3);
+  expect(bold).not.toEqual(regular);
+});
+
 /**
  * Checks that a CORS/network-blocked YAML .ics link surfaces an explicit error
  * and resolves cleanly when the user uploads the .ics file directly on that pill.

@@ -274,6 +274,8 @@ const fontUrls = [
   "Inter-Bold.ttf",
   "Inter-Italic.ttf",
   "Inter-BoldItalic.ttf",
+  "NotoSansThai-Regular.ttf",
+  "NotoSansThai-Bold.ttf",
 ].map(file => new URL(`fonts/${file}`, window.location.href).href);
 
 const presetSelect = document.getElementById("preset-select") as HTMLSelectElement;
