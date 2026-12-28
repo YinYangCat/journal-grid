@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** Blocks external HTTPS requests and waits for the workbench to be ready. */
 test.beforeEach(async ({ page }) => {
   // The bundled preset references a public holiday feed. Keep tests offline.
-  await page.route("https://**", route => route.abort());
+  await page.route("https://**/*", route => route.abort());
   await page.goto("/");
   await expect(page.locator("#status-pill")).toContainText("Ready");
 });
