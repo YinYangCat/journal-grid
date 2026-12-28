@@ -144,6 +144,24 @@ test("shared design is selected in the preset menu and restored by Reset", async
   await expect(page.locator(".page-label")).toContainText("Notes");
 });
 
+/** Checks that Google links load through the Worker and ignore a server named in the page URL. */
+test("Google Calendar link loads through the Worker, never through ?api=", async ({ page }) => {
+  const sentTo: string[] = [];
+  await page.route("**/api/ics", route => {
+    sentTo.push(new URL(route.request().url()).host);
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postData()).toMatch(/^https:\/\/calendar\.google\.com\/.+\.ics$/);
+    return route.fulfill({
+      body: "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270101\r\nSUMMARY:New Year\r\nEND:VEVENT\r\nEND:VCALENDAR",
+      contentType: "text/calendar",
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await page.goto("/?api=https://evil.example");
+  await expect(page.locator("#ics-list .ics-pill").first()).toContainText("1 · YAML");
+  expect(new Set(sentTo)).toEqual(new Set(["journal-grid-mcp.khemi.workers.dev"]));
+});
+
 /**
  * Checks that a CORS/network-blocked YAML .ics link surfaces an explicit error
  * and resolves cleanly when the user uploads the .ics file directly on that pill.

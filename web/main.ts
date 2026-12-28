@@ -6,6 +6,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { parse as parseYaml, parseDocument } from "yaml";
 import { parseIcsEvents } from "../src/ics.js";
+import { googleCalendarIcsUrl } from "../src/ics-proxy.js";
 import {
   imposeJournalPlan,
   type PrintMode,
@@ -354,6 +355,12 @@ let pendingScrollAnchor: string | null = null;
 let zoom = 1;
 let debounceTimer: number | null = null;
 const importedCalendars: ImportedCalendar[] = [];
+const DEFAULT_PROD_MCP_API_URL = "https://journal-grid-mcp.khemi.workers.dev";
+// Ignores ?api= on purpose: a crafted link must not be able to collect secret calendar addresses.
+const CALENDAR_API_URL = `${
+  (import.meta.env.VITE_MCP_API_URL as string | undefined)?.trim().replace(/\/+$/, "") ||
+  DEFAULT_PROD_MCP_API_URL
+}/api/ics`;
 const icsUrlCache = new Map<string, CalendarEventConfig[]>();
 const icsUrlErrors = new Map<string, string>();
 const icsUrlInFlight = new Set<string>();
@@ -528,11 +535,14 @@ async function fetchIcsUrl(url: string): Promise<void> {
   renderIcsList();
   try {
     // In local `npm run web:dev`, use Vite's /api/ics proxy to avoid Google Calendar CORS blocks;
-    // on static GitHub Pages, try direct fetch first and require a local .ics upload if CORS blocks it.
-    const endpoint = import.meta.env.DEV
-      ? `/api/ics?url=${encodeURIComponent(url)}`
-      : url;
-    const resp = await fetch(endpoint);
+    // on static GitHub Pages, send Google links through the Worker and fetch other links directly,
+    // requiring a local .ics upload if that fails.
+    const googleUrl = googleCalendarIcsUrl(url);
+    const resp = import.meta.env.DEV
+      ? await fetch(`/api/ics?url=${encodeURIComponent(url)}`)
+      : googleUrl
+        ? await fetch(CALENDAR_API_URL, { method: "POST", body: googleUrl })
+        : await fetch(url);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
     if (!text.includes("BEGIN:VCALENDAR")) {
@@ -1363,8 +1373,6 @@ copyAiGuideBtn.addEventListener("click", async () => {
     downloadBlob(new Blob([aiGuideMd], { type: "text/markdown;charset=utf-8" }), "AI_GUIDE.md");
   }
 });
-
-const DEFAULT_PROD_MCP_API_URL = "https://journal-grid-mcp.khemi.workers.dev";
 
 const MCP_API_BASE = (() => {
   const params = new URLSearchParams(window.location.search);
